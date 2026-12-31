@@ -55,23 +55,26 @@ export function IconButton({
   label,
   onPress,
   count = 0,
+  disabled = false,
   active = false,
 }: {
   icon: Icon;
   label: string;
   onPress: () => void;
   count?: number;
+  disabled?: boolean;
   active?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         ui.round,
         active && { backgroundColor: colors.primary },
-        pressed && { opacity: 0.7 },
+        (pressed || disabled) && { opacity: 0.7 },
       ]}
     >
       <Ionicons name={icon} size={21} color={active ? colors.page : colors.white} />

@@ -98,3 +98,16 @@ if (remote) {
     await expect(button(page, headphones)).toHaveCount(0);
   });
 }
+
+test("a guest bag survives refresh, including quantity changes and removal", async ({ page }) => {
+  await button(page, "Add " + headphones + " to bag").click();
+  await button(page, "Add one " + headphones).click();
+  await page.reload();
+  await button(page, "Open bag").click();
+  await expect(page.getByText("$299.98").last()).toBeVisible();
+  await button(page, "Remove one " + headphones).click();
+  await button(page, "Remove one " + headphones).click();
+  await page.reload();
+  await button(page, "Open bag").click();
+  await expect(page.getByText("Your bag is empty.")).toBeVisible();
+});

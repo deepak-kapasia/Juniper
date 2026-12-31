@@ -2,7 +2,7 @@
 
 [![Store checks](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml/badge.svg)](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml)
 
-**[Open the live storefront](https://deepak-kapasia.github.io/E-commerce-App/)** · No sign-in required. The browser demo uses sample inventory, keeps the shopping bag and favorites in memory, and accepts no payments.
+**[Open the live storefront](https://deepak-kapasia.github.io/E-commerce-App/)** · Browse as a guest or sign in with Clerk to sync your bag across devices. The demo uses sample inventory and accepts no payments.
 
 Juniper is a React Native shopping app with an Expo storefront, a React admin dashboard and a Node.js API. Search the catalog, compare products by price or rating, save favorites and manage a shopping bag.
 
@@ -23,19 +23,27 @@ npm run demo
 
 Open [the demo store](http://127.0.0.1:4173). Search for **bluetooth**, select **Fashion** to see the empty state, then reset and filter for products under $100. Save a product or add it to the bag. Select **Load more** to fetch the next page.
 
-The demo runs the shared catalog screen through React Native Web and the same Express catalog handler against a temporary MongoDB replica set. It uses a local `mongod` when available and otherwise downloads a binary on first use. Product photos load from Unsplash. The bag and saved items reset on refresh. The demo never connects to the configured store database and cannot create orders.
+The demo runs the shared catalog screen through React Native Web and the same Express catalog handler against a temporary MongoDB replica set. It uses a local `mongod` when available and otherwise downloads a binary on first use. Product photos load from Unsplash. The guest bag stays in this browser. Favorites reset on refresh. The demo never connects to the configured store database and cannot create orders.
 
 ## Live demo
 
-The [GitHub Pages storefront](https://deepak-kapasia.github.io/E-commerce-App/) queries the [Express API on Render](https://juniper-shop-api.onrender.com/api/products/catalog?limit=8) for search, filters, sorting and pagination. The [health check](https://juniper-shop-api.onrender.com/api/health) pings MongoDB Atlas. If a request fails or takes more than 1.8 seconds, the browser uses a bundled copy of the sample catalog. The next query tries the API again.
+The [GitHub Pages storefront](https://deepak-kapasia.github.io/E-commerce-App/) queries the [Express API on Render](https://juniper-shop-api.onrender.com/api/products/catalog?limit=8) for search, filters, sorting and pagination. The [health check](https://juniper-shop-api.onrender.com/api/health) pings MongoDB Atlas. If a catalog request fails or takes more than 1.8 seconds, the browser uses a bundled copy of the sample catalog. The next query tries the API again.
 
 The [Pages workflow](.github/workflows/pages.yml) sets `EXPO_PUBLIC_CATALOG_URL` to the public API base URL and tests the export at the repository subpath. Only the backend receives database credentials.
 
-### Deploy the read-only catalog
+### Sign in and save a bag
+
+Add a product as a guest and refresh. The guest bag stays in browser storage. Choose **Sign in** to use email or Google. The [web cart](mobile/hooks/useStorefrontCart.ts) merges guest items into the account and clears the guest copy after a successful save. For overlapping products it keeps the higher quantity. Signing out removes the account bag from view.
+
+The [cart API](backend/src/routes/storefront-cart.js) accepts Clerk session tokens on `GET /api/cart` and `PUT /api/cart`. It checks the token against the configured issuer and storefront origin, then uses the verified Clerk user ID to find the bag in MongoDB. Each update includes the last revision, product IDs and quantities. The server checks stock and returns HTTP 409 on stale writes so another tab cannot silently overwrite a newer cart.
+
+### Deploy the storefront API
 
 Use a Node.js 22 web service with `backend` as its root, `npm ci --omit=dev --no-audit` as its build command and `npm run start:catalog` as its start command. Set `NODE_ENV=production` and set `CLIENT_URL` to the storefront origin without a path.
 
-Create a dedicated Atlas database user with `readWrite` on `juniper_demo` only. Allow the service's outbound IP ranges in Atlas and store the connection string in Render's private `DB_URL` variable. The server selects `juniper_demo` and inserts missing sample products on startup. It preserves existing products. Without `DB_URL`, the API returns HTTP 503. This entry point exposes no customer, payment, order or admin routes.
+Create a dedicated Atlas database user with `readWrite` on `juniper_demo` only. Allow the service's outbound IP ranges in Atlas and store the connection string in Render's private `DB_URL` variable. The server selects `juniper_demo` and inserts missing sample products on startup. It preserves existing products. Without `DB_URL`, the API returns HTTP 503. This entry point exposes no profile, payment, order or admin routes.
+
+For account bags, set `CLERK_ISSUER` in Render to your Clerk Frontend API origin and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the Pages build to the matching publishable key. The web demo uses a Clerk development instance. The API retrieves its public signing keys from the issuer. Keep Clerk secret keys out of the Pages build. Without these settings, the storefront can run in guest mode.
 
 To test the static version after setup, run `npm run build:pages`, then `python3 -m http.server 4175 --bind 127.0.0.1 --directory .pages`. Open [the static preview](http://127.0.0.1:4175/E-commerce-App/).
 
