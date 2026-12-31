@@ -3,7 +3,7 @@ import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import mongoose from "mongoose";
 
 // Demo and integration tests never read DB_URL or reuse an existing database.
-export async function startSandbox() {
+export async function startSandbox(dbName = "juniper_sandbox") {
   const systemBinary =
     process.env.MONGOMS_SYSTEM_BINARY ||
     ["/opt/homebrew/bin/mongod", "/usr/local/bin/mongod", "/usr/bin/mongod"].find(existsSync);
@@ -16,7 +16,7 @@ export async function startSandbox() {
     await server.stop();
   };
   try {
-    await mongoose.connect(server.getUri(), { dbName: "juniper_sandbox" });
+    await mongoose.connect(server.getUri(), { dbName });
     return stop;
   } catch (error) {
     await stop();
