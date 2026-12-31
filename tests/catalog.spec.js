@@ -18,10 +18,10 @@ test.beforeEach(async ({ page }) => {
   await page.goto("./");
   await expect(button(page, headphones)).toBeVisible();
   if (pages) {
-    expect(resources).toContain("/E-commerce-App/catalog.json");
+    expect(resources).toContain("/Juniper/catalog.json");
     await expect
       .poll(() =>
-        resources.some((path) => path.startsWith("/E-commerce-App/assets/") && path.endsWith(".ttf")),
+        resources.some((path) => path.startsWith("/Juniper/assets/") && path.endsWith(".ttf")),
       )
       .toBe(true);
   }
@@ -81,7 +81,7 @@ test("loads more, opens details, saves a product and updates the sample bag", as
 
 if (remote) {
   test("Pages uses the API when it recovers after a cold start", async ({ page }) => {
-    const [product] = require("../.pages/E-commerce-App/catalog.json");
+    const [product] = require("../.pages/Juniper/catalog.json");
     await page.route(catalogRoute, (route) =>
       route.fulfill({
         headers: { "Access-Control-Allow-Origin": "*" },

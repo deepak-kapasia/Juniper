@@ -1,8 +1,8 @@
 # Juniper
 
-[![Store checks](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml/badge.svg)](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml)
+[![Store checks](https://github.com/deepak-kapasia/Juniper/actions/workflows/checks.yml/badge.svg)](https://github.com/deepak-kapasia/Juniper/actions/workflows/checks.yml)
 
-**[Open the live storefront](https://deepak-kapasia.github.io/E-commerce-App/)** · Browse as a guest or sign in with Clerk to sync your bag across devices. Try a Stripe test payment or place a simulated order. No money moves and no orders ship.
+**[Open the live storefront](https://deepak-kapasia.github.io/Juniper/)** · Browse as a guest or sign in with Clerk to sync your bag across devices. Try a Stripe test payment or place a simulated order. No money moves and no orders ship.
 
 Juniper is a React Native shopping app with an Expo storefront, a React admin dashboard and a Node.js API. Search the catalog, compare products by price or rating, save favorites and manage a shopping bag.
 
@@ -27,7 +27,7 @@ The demo runs the shared catalog screen through React Native Web and the same Ex
 
 ## Live demo
 
-The [GitHub Pages storefront](https://deepak-kapasia.github.io/E-commerce-App/) queries the [Express API on Render](https://juniper-shop-api.onrender.com/api/products/catalog?limit=8) for search, filters, sorting and pagination. The [health check](https://juniper-shop-api.onrender.com/api/health) pings MongoDB Atlas. If a catalog request fails or takes more than 1.8 seconds, the browser uses a bundled copy of the sample catalog. The next query tries the API again.
+The [GitHub Pages storefront](https://deepak-kapasia.github.io/Juniper/) queries the [Express API on Render](https://juniper-shop-api.onrender.com/api/products/catalog?limit=8) for search, filters, sorting and pagination. The [health check](https://juniper-shop-api.onrender.com/api/health) pings MongoDB Atlas. If a catalog request fails or takes more than 1.8 seconds, the browser uses a bundled copy of the sample catalog. The next query tries the API again.
 
 The [Pages workflow](.github/workflows/pages.yml) sets `EXPO_PUBLIC_CATALOG_URL` to the public API base URL and tests the export at the repository subpath. Only the backend receives database credentials.
 
@@ -45,7 +45,7 @@ Create a dedicated Atlas database user with `readWrite` on `juniper_demo` only. 
 
 For account bags, set `CLERK_ISSUER` in Render to your Clerk Frontend API origin and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the Pages build to the matching publishable key. The web demo uses a Clerk development instance. The API retrieves its public signing keys from the issuer. Keep Clerk secret keys out of the Pages build. Without these settings, the storefront can run in guest mode.
 
-To test the static version after setup, run `npm run build:pages`, then `python3 -m http.server 4175 --bind 127.0.0.1 --directory .pages`. Open [the static preview](http://127.0.0.1:4175/E-commerce-App/).
+To test the static version after setup, run `npm run build:pages`, then `python3 -m http.server 4175 --bind 127.0.0.1 --directory .pages`. Open [the static preview](http://127.0.0.1:4175/Juniper/).
 
 ## Implementation highlights
 

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { sampleProducts } from "../backend/scripts/sample-products.js";
 
 const mobile = fileURLToPath(new URL("../mobile/", import.meta.url));
-const basePath = "/E-commerce-App";
+const basePath = "/Juniper";
 const output = new URL("../.pages" + basePath + "/", import.meta.url);
 
 execFileSync(

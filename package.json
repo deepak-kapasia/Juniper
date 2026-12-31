@@ -16,16 +16,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepak-kapasia/E-commerce-App.git"
+    "url": "git+https://github.com/deepak-kapasia/Juniper.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/deepak-kapasia/E-commerce-App/issues"
+    "url": "https://github.com/deepak-kapasia/Juniper/issues"
   },
-  "homepage": "https://github.com/deepak-kapasia/E-commerce-App#readme",
+  "homepage": "https://github.com/deepak-kapasia/Juniper#readme",
   "devDependencies": {
     "@playwright/test": "^1.66.1"
   }

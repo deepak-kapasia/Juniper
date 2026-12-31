@@ -1,7 +1,7 @@
 const { defineConfig } = require("@playwright/test");
 
 const pages = process.env.TEST_PAGES === "1";
-const baseURL = pages ? "http://127.0.0.1:4175/E-commerce-App/" : "http://127.0.0.1:4174/";
+const baseURL = pages ? "http://127.0.0.1:4175/Juniper/" : "http://127.0.0.1:4174/";
 
 module.exports = defineConfig({
   testDir: "./tests",

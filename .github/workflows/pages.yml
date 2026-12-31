@@ -46,7 +46,7 @@ jobs:
         run: TEST_PAGES=1 npx playwright test
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: .pages/E-commerce-App
+          path: .pages/Juniper
 
   deploy:
     needs: build

@@ -42,7 +42,7 @@ if (process.env.TEST_PAGES === "1" && api && pk) {
         headers,
         json: {
           revision: 7,
-          items: [{ product: require("../.pages/E-commerce-App/catalog.json")[0], quantity: 1 }],
+          items: [{ product: require("../.pages/Juniper/catalog.json")[0], quantity: 1 }],
         },
       }),
     );
