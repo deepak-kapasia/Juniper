@@ -3,7 +3,8 @@ import express from "express";
 import mongoose from "mongoose";
 import { sampleProducts } from "../scripts/sample-products.js";
 import { Product } from "./models/product.model.js";
-import { StorefrontCart, storefrontCart } from "./routes/storefront-cart.js";
+import { StorefrontOrder, checkoutRoutes, checkoutWebhook } from "./routes/storefront-checkout.js";
+import { StorefrontCart, storefrontCart, storefrontAuth } from "./routes/storefront-cart.js";
 import { getCatalog } from "./controllers/catalog.controller.js";
 
 // Only this dedicated database may be used by the public storefront.
@@ -11,7 +12,7 @@ export async function prepareCatalog() {
   if (mongoose.connection.name !== "juniper_demo") {
     throw new Error("The public catalog requires its own juniper_demo database");
   }
-  await Promise.all([Product.init(), StorefrontCart.init()]);
+  await Promise.all([Product.init(), StorefrontCart.init(), StorefrontOrder.init()]);
   await Product.bulkWrite(
     sampleProducts.map(({ _id, ...product }) => ({
       updateOne: {
@@ -24,13 +25,13 @@ export async function prepareCatalog() {
   );
 }
 
-export function catalogApp(origin, clerk) {
+export function catalogApp(origin, clerk, payments) {
   const app = express();
   app.disable("x-powered-by");
   app.use(
     cors({
       origin,
-      methods: ["GET", "HEAD", "PUT"],
+      methods: ["GET", "HEAD", "PUT", "POST"],
       allowedHeaders: ["Content-Type", "Authorization"],
     }),
   );
@@ -55,7 +56,16 @@ export function catalogApp(origin, clerk) {
   });
   app.get("/api/products/catalog", getCatalog);
   if (clerk?.issuer && origin) {
-    app.use("/api/cart", storefrontCart({ ...clerk, origin }));
+    const auth = storefrontAuth({ ...clerk, origin });
+    app.use("/api/cart", auth, storefrontCart());
+    if (payments) {
+      app.post(
+        "/api/checkout/webhook",
+        express.raw({ type: "application/json" }),
+        checkoutWebhook(payments),
+      );
+    }
+    app.use("/api/checkout", auth, checkoutRoutes(payments));
   }
   app.use((_req, res) => res.status(404).json({ error: "Not found" }));
   app.use((_error, _req, res, _next) => {

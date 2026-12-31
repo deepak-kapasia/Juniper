@@ -35,11 +35,10 @@ function validItems(items) {
   );
 }
 
-export function storefrontCart({ issuer, origin, keys }) {
-  const router = express.Router();
+export function storefrontAuth({ issuer, origin, keys }) {
   // The issuer is fixed by the service operator, never taken from the incoming JWT.
   const jwks = keys ?? createRemoteJWKSet(new URL("/.well-known/jwks.json", issuer));
-  router.use(async (req, res, next) => {
+  return async (req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     const bearer = req.get("authorization")?.match(/^Bearer (\S+)$/i);
     const denied = () => res.status(401).json({ error: "Sign in to access your bag" });
@@ -69,8 +68,11 @@ export function storefrontCart({ issuer, origin, keys }) {
       return denied();
     }
     next();
-  });
+  };
+}
 
+export function storefrontCart() {
+  const router = express.Router();
   router.get("/", async (_req, res) => {
     const cart = await StorefrontCart.findOne({ owner: res.locals.owner })
       .populate("items.product")
