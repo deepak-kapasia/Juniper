@@ -17,8 +17,6 @@ const orderSchema = new mongoose.Schema(
       },
     ],
     amount: { type: Number, required: true },
-    attempt: { type: Number, default: 0 },
-    sessionId: { type: String, unique: true, sparse: true },
     paymentId: { type: String, unique: true, sparse: true },
     paidAt: Date,
   },
@@ -33,17 +31,14 @@ export function testPayments(env) {
   if (!key && !env.STRIPE_WEBHOOK_SECRET) return null;
   if (
     !/^(sk|rk|rkcs)_test_[A-Za-z0-9]+$/.test(key) ||
-    !env.STRIPE_WEBHOOK_SECRET?.startsWith("whsec_") ||
-    !URL.canParse(env.STOREFRONT_URL) ||
-    new URL(env.STOREFRONT_URL).origin !== env.CLIENT_URL
+    !env.STRIPE_WEBHOOK_SECRET?.startsWith("whsec_")
   ) {
-    console.warn("Test checkout disabled. Check the sandbox key, webhook and storefront URL.");
+    console.warn("Test checkout disabled. Check the sandbox key and webhook.");
     return null;
   }
   return {
     stripe: new Stripe(key, { timeout: 12000, maxNetworkRetries: 1 }),
     secret: env.STRIPE_WEBHOOK_SECRET,
-    home: env.STOREFRONT_URL,
   };
 }
 
@@ -80,31 +75,28 @@ async function snapshot(owner, revision) {
   }
 }
 
-// A signed webhook and a shopper returning from Stripe can arrive in either order.
-// Keep the shared demo inventory reusable. Clear only the exact bag revision purchased.
-async function settle(checkout) {
+// The webhook, checkout request and receipt check can arrive in any order.
+// A later cart edit must survive payment for an earlier revision.
+async function settle(intent) {
   if (
-    checkout.livemode !== false ||
-    checkout.mode !== "payment" ||
-    checkout.status !== "complete" ||
-    checkout.payment_status !== "paid" ||
-    checkout.currency !== "usd" ||
-    typeof checkout.payment_intent !== "string" ||
-    !checkout.payment_intent.startsWith("pi_")
-  )
-    throw new Error("Unexpected payment");
+    intent.livemode !== false ||
+    intent.status !== "succeeded" ||
+    intent.currency !== "usd" ||
+    !intent.id?.startsWith("pi_")
+  ) {
+    throw new Error("Unexpected test payment");
+  }
   return mongoose.connection.transaction(async (session) => {
-    const order = await StorefrontOrder.findOne({ sessionId: checkout.id }).session(session);
+    const order = await StorefrontOrder.findOne({ paymentId: intent.id }).session(session);
     if (
       !order ||
-      String(order._id) !== checkout.metadata?.juniperOrder ||
-      order.amount !== checkout.amount_total ||
-      (order.paymentId && order.paymentId !== checkout.payment_intent)
+      order.id !== intent.metadata?.juniperOrder ||
+      order.amount !== intent.amount ||
+      order.amount !== intent.amount_received
     )
       throw new Error("Payment mismatch");
     if (order.paidAt) return order;
     order.paidAt = new Date();
-    order.paymentId = checkout.payment_intent;
     await order.save({ session });
     await StorefrontCart.updateOne(
       { owner: order.owner, revision: order.revision },
@@ -123,7 +115,7 @@ export function checkoutWebhook({ stripe, secret }) {
     } catch {
       return res.status(400).json({ error: "Invalid webhook signature" });
     }
-    if (event.type === "checkout.session.completed" && event.data.object.metadata?.juniperOrder) {
+    if (event.type === "payment_intent.succeeded" && event.data.object.metadata?.juniperOrder) {
       if (event.livemode !== false) return res.sendStatus(400);
       await settle(event.data.object);
     }
@@ -131,56 +123,51 @@ export function checkoutWebhook({ stripe, secret }) {
   };
 }
 
-async function openSession(order, payments) {
-  const { stripe, home } = payments;
-  if (order.sessionId) {
-    const current = await stripe.checkout.sessions.retrieve(order.sessionId);
-    if (current.status !== "expired") return current;
-    // Rotate only after Stripe reports expiry. A canceled redirect can safely resume.
-    order = await StorefrontOrder.findOneAndUpdate(
-      { _id: order._id, sessionId: current.id, paidAt: null },
-      { $unset: { sessionId: 1 }, $inc: { attempt: 1 } },
-      { new: true },
-    );
-    if (!order) return null;
-  }
-  const session = await stripe.checkout.sessions.create(
-    {
-      mode: "payment",
-      payment_method_types: ["card"],
-      customer_email: "juniper-test@example.com",
-      metadata: { juniperOrder: order.id },
-      line_items: order.items.map((line) => ({
-        price_data: { currency: "usd", unit_amount: line.cents, product_data: { name: line.name } },
-        quantity: line.quantity,
-      })),
-      success_url: home + "?order=" + order.id,
-      cancel_url: home + "?checkout=cancelled",
-      custom_text: {
-        submit: {
-          message: "Juniper test order. Use a Stripe test card only. No delivery or real charge.",
+// Never accept a real card number, customer or arbitrary payment method from the browser.
+const testCards = new Map([
+  ["visa", "pm_card_visa"],
+  ["decline", "pm_card_chargeDeclined"],
+]);
+
+async function pay(order, stripe, card) {
+  const intents = stripe.paymentIntents;
+  const intent = order.paymentId
+    ? await intents.retrieve(order.paymentId)
+    : await intents.create(
+        {
+          amount: order.amount,
+          currency: "usd",
+          payment_method_types: ["card"],
+          metadata: { juniperOrder: order.id },
+          description: "Juniper test order " + order.id.slice(-8),
         },
-      },
-    },
-    { idempotencyKey: "juniper-" + order.id + "-" + order.attempt },
-  );
+        { idempotencyKey: "juniper-create-" + order.id },
+      );
   if (
-    session.livemode !== false ||
-    !session.id?.startsWith("cs_test_") ||
-    session.amount_total !== order.amount ||
-    session.currency !== "usd"
+    intent.livemode !== false ||
+    intent.metadata?.juniperOrder !== order.id ||
+    intent.amount !== order.amount ||
+    intent.currency !== "usd" ||
+    !intent.id?.startsWith("pi_")
   )
-    throw new Error("Unexpected checkout session");
-  const updated = await StorefrontOrder.updateOne(
-    {
-      _id: order._id,
-      attempt: order.attempt,
-      paidAt: null,
-      $or: [{ sessionId: null }, { sessionId: session.id }],
-    },
-    { $set: { sessionId: session.id } },
+    throw new Error("Unexpected payment intent");
+
+  // Link the intent before confirming so even an immediate webhook can find it.
+  if (!order.paymentId) {
+    const linked = await StorefrontOrder.updateOne(
+      { _id: order._id, $or: [{ paymentId: null }, { paymentId: intent.id }] },
+      { $set: { paymentId: intent.id } },
+    );
+    if (!linked.matchedCount) throw new Error("Conflicting payment intent");
+  }
+  if (intent.status === "succeeded") return settle(intent);
+  if (intent.status !== "requires_payment_method") return null;
+  const result = await intents.confirm(
+    intent.id,
+    { payment_method: testCards.get(card) },
+    { idempotencyKey: "juniper-confirm-" + order.id + "-" + card },
   );
-  return updated.matchedCount ? session : null;
+  return result.status === "succeeded" ? settle(result) : null;
 }
 
 export function checkoutRoutes(payments) {
@@ -197,41 +184,33 @@ export function checkoutRoutes(payments) {
     next();
   });
   router.post("/", express.json({ limit: "1kb" }), async (req, res) => {
-    const revision = req.body?.revision;
-    if (!Number.isSafeInteger(revision) || revision < 1) return res.sendStatus(400);
-    const order = await snapshot(res.locals.owner, revision);
-    if (!order || order.paidAt)
-      return res
-        .status(409)
-        .json({ error: "Bag changed or product unavailable. Reload your bag." });
-    const session = await openSession(order, payments);
-    if (session?.payment_status === "paid") {
-      const paid = await settle(session);
-      return res.json({ order: receipt(paid) });
-    }
-    if (
-      session?.livemode !== false ||
-      session.status !== "open" ||
-      !session.url ||
-      new URL(session.url).origin !== "https://checkout.stripe.com"
-    ) {
-      return res.status(409).json({ error: "Checkout is no longer open. Check your orders." });
-    }
-    res.json({ url: session.url });
+    const { revision, card } = req.body ?? {};
+    if (!Number.isSafeInteger(revision) || revision < 1 || !testCards.has(card))
+      return res.status(400).json({ error: "Select a supported test card." });
+    const owner = res.locals.owner;
+    const previous = await StorefrontOrder.findOne({ owner, revision, paidAt: { $ne: null } });
+    if (previous) return res.json({ order: receipt(previous) });
+    const order = await snapshot(owner, revision);
+    if (!order) return res.status(409).json({ error: "Bag changed or product unavailable." });
+    const paid = await pay(order, payments.stripe, card);
+    if (!paid) return res.status(202).json({ pending: true, id: order.id });
+    res.json({ order: receipt(paid) });
   });
   router.get("/:id", async (req, res) => {
     if (!/^[a-f0-9]{24}$/.test(req.params.id)) return res.sendStatus(404);
     let order = await StorefrontOrder.findOne({ _id: req.params.id, owner: res.locals.owner });
-    if (!order?.sessionId) return res.sendStatus(404);
+    if (!order?.paymentId) return res.sendStatus(404);
     if (!order.paidAt) {
-      const session = await payments.stripe.checkout.sessions.retrieve(order.sessionId);
-      if (session.payment_status !== "paid") return res.status(202).json({ pending: true });
-      order = await settle(session);
+      const intent = await payments.stripe.paymentIntents.retrieve(order.paymentId);
+      if (intent.status !== "succeeded") return res.status(202).json({ pending: true });
+      order = await settle(intent);
     }
     res.json({ order: receipt(order) });
   });
   router.use((error, _req, res, _next) => {
     if (error.type?.startsWith("entity.")) return res.sendStatus(400);
+    if (error.type === "StripeCardError")
+      return res.status(402).json({ error: "Test card declined. No payment was made." });
     console.error("Test checkout error", error.type || error.name, error.code);
     res.status(503).json({ error: "Stripe test checkout is unavailable. Try again later." });
   });
