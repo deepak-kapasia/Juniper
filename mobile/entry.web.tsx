@@ -2,7 +2,7 @@ import ProductsGrid from "@/components/ProductsGrid";
 import { colors, IconButton, Sheet, ui } from "@/components/catalog/ui";
 import { apiCatalog } from "@/hooks/useProducts";
 import { useStorefrontCart } from "@/hooks/useStorefrontCart";
-import { ClerkProvider, useClerk, useSession } from "@clerk/clerk-react";
+import { useStorefrontAuth } from "@/hooks/useStorefrontAuth";
 import { pagesCatalog } from "@/lib/pagesCatalog";
 import type { Product } from "@/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -15,8 +15,6 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 // The hosted web build uses Clerk for account bags. Local previews work without keys.
 const pagesPath = process.env.EXPO_PUBLIC_PAGES_PATH;
 const catalogURL = process.env.EXPO_PUBLIC_CATALOG_URL;
-const clerkKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
-const home = window.location.origin + (pagesPath ?? "") + "/";
 const loadPage = pagesPath
   ? pagesCatalog(
       pagesPath,
@@ -24,28 +22,7 @@ const loadPage = pagesPath
     )
   : apiCatalog(axios.create({ baseURL: "/api", timeout: 10000 }));
 const client = new QueryClient();
-type Account = {
-  session?: NonNullable<ReturnType<typeof useSession>["session"]>;
-  loaded: boolean;
-  signIn: () => void;
-  signOut: () => void;
-};
-
-function ClerkStore() {
-  const clerk = useClerk();
-  const { isLoaded, session } = useSession();
-  return (
-    <SampleStore
-      key={session?.id ?? "guest"}
-      account={{
-        session: session ?? undefined,
-        loaded: isLoaded,
-        signIn: () => clerk.openSignIn(),
-        signOut: () => void clerk.signOut({ redirectUrl: home }),
-      }}
-    />
-  );
-}
+type Account = ReturnType<typeof useStorefrontAuth>;
 
 type Panel = "bag" | "saved" | Product | null;
 
@@ -92,12 +69,24 @@ function SampleStore({ account }: { account?: Account }) {
               )}
               <Pressable
                 accessibilityRole="button"
-                disabled={!account.loaded}
-                onPress={account.session ? account.signOut : account.signIn}
+                disabled={!account.loaded && !account.failed}
+                onPress={
+                  account.failed
+                    ? () => window.location.reload()
+                    : account.session
+                      ? account.signOut
+                      : account.signIn
+                }
                 style={{ paddingVertical: 10 }}
               >
                 <Text style={ui.accent}>
-                  {!account.loaded ? "Guest" : account.session ? "Sign out" : "Sign in"}
+                  {account.failed
+                    ? "Retry sign in"
+                    : !account.loaded
+                      ? "Guest"
+                      : account.session
+                        ? "Sign out"
+                        : "Sign in"}
                 </Text>
               </Pressable>
             </View>
@@ -260,21 +249,11 @@ function SampleStore({ account }: { account?: Account }) {
 }
 
 function Preview() {
+  const account = useStorefrontAuth();
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={client}>
-        {clerkKey && catalogURL ? (
-          <ClerkProvider
-            publishableKey={clerkKey}
-            signInFallbackRedirectUrl={home}
-            signUpFallbackRedirectUrl={home}
-            afterSignOutUrl={home}
-          >
-            <ClerkStore />
-          </ClerkProvider>
-        ) : (
-          <SampleStore />
-        )}
+        <SampleStore key={account?.session?.id ?? "guest"} account={account} />
       </QueryClientProvider>
     </SafeAreaProvider>
   );
