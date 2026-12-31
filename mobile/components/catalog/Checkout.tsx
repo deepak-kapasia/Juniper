@@ -1,3 +1,5 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import type { Line } from "@/hooks/useStorefrontCart";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { isAxiosError } from "axios";
@@ -12,67 +14,118 @@ type Order = {
 };
 const money = (cents: number) => "$" + (cents / 100).toFixed(2);
 
-export function CheckoutButton({
+export function CheckoutSheet({
   session,
   revision,
-  disabled,
+  items,
+  back,
   reload,
+  showReceipt,
 }: {
   session: Session;
   revision: number;
-  disabled: boolean;
+  items: Line[];
+  back: () => void;
   reload: () => Promise<void>;
+  showReceipt: (id: string) => void;
 }) {
   const [pending, setPending] = useState(false);
+  const [card, setCard] = useState<"visa" | "decline">("visa");
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-
-  async function start() {
-    if (request.current || disabled) return;
+  const total = items.reduce(
+    (sum, row) => sum + Math.round(row.product.price * 100) * row.quantity,
+    0,
+  );
+  async function pay() {
+    if (request.current || !items.length) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
     setError("");
     try {
-      const data = await storeRequest<{ url?: string; order?: Order }>(session, {
+      const result = await storeRequest<{ order?: Order; id?: string }>(session, {
         method: "POST",
         url: "/checkout",
-        data: { revision },
+        data: { revision, card },
         signal: controller.signal,
       });
-      if (controller.signal.aborted) return;
-      if (data.order) {
-        window.location.assign("?order=" + data.order.id);
-        return;
-      }
-      if (!data.url || new URL(data.url).origin !== "https://checkout.stripe.com")
-        throw new Error("Invalid checkout URL");
-      window.location.assign(data.url);
+      const orderId = result.order?.id ?? result.id;
+      if (!orderId || !/^[0-9a-f]{24}$/.test(orderId)) throw new Error("Missing order ID");
+      if (!controller.signal.aborted) showReceipt(orderId);
     } catch (cause) {
       if (controller.signal.aborted) return;
-      if (isAxiosError(cause) && cause.response?.status === 409) {
-        setError("The bag changed. Check the updated items before trying again.");
+      const status = isAxiosError(cause) ? cause.response?.status : undefined;
+      if (status === 402) setError("Test card declined. Your bag is saved. Choose Visa to retry.");
+      else if (status === 409) {
         await reload();
-      } else {
-        setError("Couldn’t open Stripe test checkout. Your bag is saved. Try again later.");
-      }
+        back();
+      } else setError("Couldn’t confirm payment. Check Orders before trying again.");
       request.current = null;
       setPending(false);
     }
   }
-
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ backgroundColor: colors.well, borderRadius: 14, padding: 14, gap: 5 }}>
+    <Sheet
+      title="Checkout"
+      close={() => {
+        if (!pending) back();
+      }}
+    >
+      <View style={{ gap: 10 }}>
+        {items.map(({ product, quantity }) => (
+          <View style={[ui.spread, { gap: 12 }]} key={product._id}>
+            <Text style={[ui.label, { flex: 1 }]}>
+              {quantity} × {product.name}
+            </Text>
+            <Text style={ui.label}>{money(Math.round(product.price * 100) * quantity)}</Text>
+          </View>
+        ))}
+        <View
+          style={[ui.spread, { borderTopWidth: 1, borderColor: colors.border, paddingTop: 12 }]}
+        >
+          <Text style={ui.muted}>Total · USD</Text>
+          <Text style={ui.title}>{money(total)}</Text>
+        </View>
+      </View>
+      <View style={{ gap: 8 }}>
         <Text style={ui.accent}>Stripe test payment</Text>
-        <Text style={ui.muted}>
-          Use the test card below with any future expiry and any three-digit CVC. No real charge or
-          delivery.
-        </Text>
-        <Text selectable style={[ui.label, { letterSpacing: 1.2 }]}>
-          4242 4242 4242 4242
-        </Text>
+        <Text style={ui.muted}>Choose a simulated card. No real charge or delivery.</Text>
+        {(["visa", "decline"] as const).map((option) => {
+          const selected = card === option;
+          const label = option === "visa" ? "Visa ···· 4242" : "Simulate a decline";
+          return (
+            <Pressable
+              key={option}
+              accessibilityRole="radio"
+              accessibilityLabel={label}
+              accessibilityState={{ checked: selected }}
+              disabled={pending}
+              onPress={() => {
+                setCard(option);
+                setError("");
+              }}
+              style={[
+                ui.row,
+                {
+                  backgroundColor: colors.well,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.border,
+                  padding: 14,
+                },
+              ]}
+            >
+              <Ionicons
+                name={selected ? "radio-button-on" : "radio-button-off"}
+                color={selected ? colors.primary : colors.muted}
+                size={20}
+              />
+              <Text style={ui.label}>{label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
       {!!error && (
         <Text accessibilityRole="alert" style={{ color: colors.danger }}>
@@ -81,13 +134,23 @@ export function CheckoutButton({
       )}
       <Pressable
         accessibilityRole="button"
-        disabled={disabled || pending}
-        style={[ui.button, (disabled || pending) && { opacity: 0.55 }]}
-        onPress={start}
+        disabled={pending || !items.length}
+        onPress={pay}
+        style={[ui.button, pending && { opacity: 0.55 }]}
       >
-        <Text style={ui.buttonText}>{pending ? "Opening Stripe…" : "Check out with Stripe"}</Text>
+        <Text style={ui.buttonText}>
+          {pending ? "Confirming with Stripe…" : "Pay " + money(total) + " in test mode"}
+        </Text>
       </Pressable>
-    </View>
+      <Pressable
+        accessibilityRole="button"
+        disabled={pending}
+        onPress={back}
+        style={{ alignItems: "center", padding: 6 }}
+      >
+        <Text style={ui.accent}>Back to bag</Text>
+      </Pressable>
+    </Sheet>
   );
 }
 
@@ -118,7 +181,7 @@ export function OrderSheet({
         if (!signal.aborted) setOrders(data.orders);
         return;
       }
-      // The return URL identifies an order. Only the API can confirm payment.
+      // The URL identifies an order. Only the API can confirm payment.
       const result = await storeRequest<{ order?: Order; pending?: boolean }>(session, {
         url: "/checkout/" + orderId,
         signal,

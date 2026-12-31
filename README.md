@@ -70,10 +70,10 @@ The endpoint returns `items`, `total` and `nextPage`. The first page also includ
 ## Stripe test checkout on the web
 
 1. Sign in, add products to your bag and choose **Check out with Stripe**. The server reads the current cart revision, checks stock and calculates the USD total from catalog prices. Shipping and tax are excluded from the demo.
-2. Use [Stripe’s test Visa](https://docs.stripe.com/testing) `4242 4242 4242 4242`, a future expiry and a three-digit test CVC. Use only fictional billing details. Cancel to return with your bag intact.
-3. After payment, the receipt and **Orders** show the confirmed test purchase. The [checkout API](backend/src/routes/storefront-checkout.js) verifies the Stripe session on return and accepts signed `checkout.session.completed` webhooks. A MongoDB transaction marks one order paid and clears the purchased bag only if its revision still matches. Test orders leave shared sample stock unchanged.
+2. Review your items. Choose **Visa ···· 4242** to succeed or **Simulate a decline** to test a failed payment. **Back to bag** cancels before payment. The server uses [Stripe test payment methods](https://docs.stripe.com/testing) without collecting card details.
+3. After payment, the receipt and **Orders** show the confirmed test purchase. The [checkout API](backend/src/routes/storefront-checkout.js) checks the Stripe PaymentIntent and accepts signed `payment_intent.succeeded` webhooks. Retries reuse the same intent for a given bag revision. A MongoDB transaction marks one order paid and clears the purchased bag only if its revision still matches. Test orders leave shared sample stock unchanged.
 
-Set `STOREFRONT_URL` to the full Pages URL including the trailing slash. Keep the Stripe test API key in `STRIPE_SECRET_KEY` and the endpoint signing secret in `STRIPE_WEBHOOK_SECRET` on Render. Configure the sandbox endpoint at `/api/checkout/webhook` for `checkout.session.completed`. The storefront refuses live keys. A temporary sandbox must be claimed before it expires or replaced with another sandbox and matching webhook credentials.
+Keep the Stripe test API key in `STRIPE_SECRET_KEY` and the endpoint signing secret in `STRIPE_WEBHOOK_SECRET` on Render. Configure the sandbox endpoint at `/api/checkout/webhook` for `payment_intent.succeeded`. The storefront refuses live keys. A temporary sandbox must be claimed before it expires or replaced with another sandbox and matching webhook credentials.
 
 ## Native checkout and inventory
 

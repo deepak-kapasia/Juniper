@@ -38,20 +38,33 @@ if (process.env.TEST_PAGES === "1" && api && pk) {
     );
   });
 
-  test("a canceled checkout restores the bag and a retry sends only the revision", async ({
-    page,
-  }) => {
-    let payload;
+  test("review, cancel, decline and retry with Stripe test methods", async ({ page }) => {
+    const payloads = [];
     await page.route(api + "/checkout", (r) => {
-      payload = r.request().postDataJSON();
-      return r.fulfill({ status: 503, headers, json: { error: "Unavailable" } });
+      const payload = r.request().postDataJSON();
+      payloads.push(payload);
+      return payload.card === "decline"
+        ? r.fulfill({ status: 402, headers, json: { error: "Declined" } })
+        : r.fulfill({ headers, json: { order } });
     });
-    await page.goto("./?checkout=cancelled");
-    await expect(page.getByText("Checkout canceled. Your bag is saved.")).toBeVisible();
+    await page.route(api + "/checkout/" + id, (r) => r.fulfill({ headers, json: { order } }));
+    await page.goto("./");
+    await expect(button(page, "Orders")).toBeVisible();
+    await button(page, "Open bag").click();
     await button(page, "Check out with Stripe").click();
-    await expect(page.getByText(/Couldn’t open Stripe/)).toBeVisible();
-    expect(payload).toEqual({ revision: 7 });
-    await expect(button(page, "Remove one Wireless Bluetooth Headphones")).toBeEnabled();
+    await button(page, "Back to bag").click();
+    expect(payloads).toEqual([]);
+    await button(page, "Check out with Stripe").click();
+    await page.getByRole("radio", { name: "Simulate a decline" }).click();
+    await button(page, "Pay $149.99 in test mode").click();
+    await expect(page.getByText(/Test card declined/)).toBeVisible();
+    await page.getByRole("radio", { name: /Visa/ }).click();
+    await button(page, "Pay $149.99 in test mode").click();
+    await expect(page.getByText("Test payment confirmed")).toBeVisible();
+    expect(payloads).toEqual([
+      { revision: 7, card: "decline" },
+      { revision: 7, card: "visa" },
+    ]);
   });
 
   test("only a verified order shows a receipt and appears in order history", async ({ page }) => {

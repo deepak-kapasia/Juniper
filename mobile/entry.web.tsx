@@ -1,4 +1,4 @@
-import { CheckoutButton, OrderSheet } from "@/components/catalog/Checkout";
+import { CheckoutSheet, OrderSheet } from "@/components/catalog/Checkout";
 import ProductsGrid from "@/components/ProductsGrid";
 import { colors, IconButton, Sheet, ui } from "@/components/catalog/ui";
 import { apiCatalog } from "@/hooks/useProducts";
@@ -25,14 +25,14 @@ const loadPage = pagesPath
 const client = new QueryClient();
 type Account = ReturnType<typeof useStorefrontAuth>;
 
-type Panel = "bag" | "saved" | "orders" | "receipt" | Product | null;
+type Panel = "checkout" | "bag" | "saved" | "orders" | "receipt" | Product | null;
 
 function SampleStore({ account }: { account?: Account }) {
-  const params = new URLSearchParams(window.location.search);
-  const id = params.get("order") ?? "";
+  const [id, setId] = useState(
+    () => new URLSearchParams(window.location.search).get("order") ?? "",
+  );
   const returned = !!account?.session && /^[a-f0-9]{24}$/.test(id);
-  const cancelled = !!account?.session && params.get("checkout") === "cancelled";
-  const [panel, setPanel] = useState<Panel>(returned ? "receipt" : cancelled ? "bag" : null);
+  const [panel, setPanel] = useState<Panel>(returned ? "receipt" : null);
   const [wishlist, setWishlist] = useState<Product[]>([]);
   const { cart, revision, change, busy, error, reload } = useStorefrontCart(account?.session);
   const locked = busy || !!(error && account?.session);
@@ -51,10 +51,10 @@ function SampleStore({ account }: { account?: Account }) {
     setPanel("bag");
   };
   const close = () => {
-    if (returned || cancelled) {
+    if (returned) {
       const url = new URL(window.location.href);
       url.searchParams.delete("order");
-      url.searchParams.delete("checkout");
+      setId("");
       window.history.replaceState(window.history.state, "", url);
     }
     setPanel(null);
@@ -134,6 +134,22 @@ function SampleStore({ account }: { account?: Account }) {
           openWishlist: () => setPanel("saved"),
         }}
       />
+      {account?.session && panel === "checkout" && (
+        <CheckoutSheet
+          session={account.session}
+          revision={revision}
+          items={cart}
+          back={() => setPanel("bag")}
+          reload={reload}
+          showReceipt={(orderId) => {
+            const url = new URL(window.location.href);
+            url.searchParams.set("order", orderId);
+            window.history.replaceState(window.history.state, "", url);
+            setId(orderId);
+            setPanel("receipt");
+          }}
+        />
+      )}
       {account?.session && (panel === "receipt" || panel === "orders") && (
         <OrderSheet
           session={account.session}
@@ -172,7 +188,6 @@ function SampleStore({ account }: { account?: Account }) {
       )}
       {(panel === "bag" || panel === "saved") && (
         <Sheet title={panel === "bag" ? "Shopping bag" : "Saved items"} close={close}>
-          {cancelled && <Text style={ui.accent}>Checkout canceled. Your bag is saved.</Text>}
           {panel === "bag" && (
             <View style={{ gap: 8 }}>
               <Text
@@ -269,12 +284,14 @@ function SampleStore({ account }: { account?: Account }) {
             cartCount > 0 &&
             account?.loaded &&
             (account.session ? (
-              <CheckoutButton
-                session={account.session}
-                revision={revision}
+              <Pressable
+                accessibilityRole="button"
+                style={[ui.button, locked && { opacity: 0.55 }]}
                 disabled={locked}
-                reload={reload}
-              />
+                onPress={() => setPanel("checkout")}
+              >
+                <Text style={ui.buttonText}>Check out with Stripe</Text>
+              </Pressable>
             ) : (
               <Pressable
                 accessibilityRole="button"
