@@ -14,7 +14,10 @@ try {
   } else {
     console.warn("DB_URL is missing. The catalog will return 503 until configured.");
   }
-  catalogApp(ENV.CLIENT_URL || false).listen(Number(ENV.PORT || 3000), "0.0.0.0");
+  catalogApp(ENV.CLIENT_URL || false, { issuer: ENV.CLERK_ISSUER }).listen(
+    Number(ENV.PORT || 3000),
+    "0.0.0.0",
+  );
 } catch (error) {
   // Connection errors can contain credentials.
   console.error("Catalog startup failed", error.name, error.code);

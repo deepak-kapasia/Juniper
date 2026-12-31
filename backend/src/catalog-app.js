@@ -3,6 +3,7 @@ import express from "express";
 import mongoose from "mongoose";
 import { sampleProducts } from "../scripts/sample-products.js";
 import { Product } from "./models/product.model.js";
+import { StorefrontCart, storefrontCart } from "./routes/storefront-cart.js";
 import { getCatalog } from "./controllers/catalog.controller.js";
 
 // Only this dedicated database may be used by the public storefront.
@@ -10,7 +11,7 @@ export async function prepareCatalog() {
   if (mongoose.connection.name !== "juniper_demo") {
     throw new Error("The public catalog requires its own juniper_demo database");
   }
-  await Product.init();
+  await Promise.all([Product.init(), StorefrontCart.init()]);
   await Product.bulkWrite(
     sampleProducts.map(({ _id, ...product }) => ({
       updateOne: {
@@ -23,12 +24,22 @@ export async function prepareCatalog() {
   );
 }
 
-export function catalogApp(origin) {
+export function catalogApp(origin, clerk) {
   const app = express();
   app.disable("x-powered-by");
-  app.use(cors({ origin, methods: ["GET", "HEAD"] }));
+  app.use(
+    cors({
+      origin,
+      methods: ["GET", "HEAD", "PUT"],
+      allowedHeaders: ["Content-Type", "Authorization"],
+    }),
+  );
   app.get("/", (_req, res) => {
-    res.json({ service: "Juniper catalog", health: "/api/health", catalog: "/api/products/catalog" });
+    res.json({
+      service: "Juniper catalog",
+      health: "/api/health",
+      catalog: "/api/products/catalog",
+    });
   });
 
   // Render assigns outbound addresses before Atlas is configured. Fail closed until ready.
@@ -43,6 +54,9 @@ export function catalogApp(origin) {
     res.json({ status: "ok", database: "connected" });
   });
   app.get("/api/products/catalog", getCatalog);
+  if (clerk?.issuer && origin) {
+    app.use("/api/cart", storefrontCart({ ...clerk, origin }));
+  }
   app.use((_req, res) => res.status(404).json({ error: "Not found" }));
   app.use((_error, _req, res, _next) => {
     console.error("Catalog request failed");
