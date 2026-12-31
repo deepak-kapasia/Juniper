@@ -26,6 +26,9 @@ export async function addToCart(req, res) {
   try {
     const { productId, quantity = 1 } = req.body;
 
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      return res.status(400).json({ error: "Quantity must be a positive integer" });
+    }
     // validate product exists and has stock
     const product = await Product.findById(productId);
     if (!product) {
@@ -51,8 +54,8 @@ export async function addToCart(req, res) {
     // check if item already in the cart
     const existingItem = cart.items.find((item) => item.product.toString() === productId);
     if (existingItem) {
-      // increment quantity by 1
-      const newQuantity = existingItem.quantity + 1;
+      // Respect quantities chosen on the product detail screen.
+      const newQuantity = existingItem.quantity + quantity;
       if (product.stock < newQuantity) {
         return res.status(400).json({ error: "Insufficient stock" });
       }
@@ -76,7 +79,7 @@ export async function updateCartItem(req, res) {
     const { productId } = req.params;
     const { quantity } = req.body;
 
-    if (quantity < 1) {
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
       return res.status(400).json({ error: "Quantity must be at least 1" });
     }
 

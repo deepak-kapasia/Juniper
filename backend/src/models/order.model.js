@@ -53,30 +53,43 @@ const shippingAddressSchema = new mongoose.Schema({
   },
 });
 
+const purchase = {
+  user: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true,
+  },
+  clerkId: {
+    type: String,
+    required: true,
+  },
+  orderItems: [orderItemSchema],
+  shippingAddress: {
+    type: shippingAddressSchema,
+    required: true,
+  },
+  totalPrice: {
+    type: Number,
+    required: true,
+    min: 0,
+  },
+};
+
+const checkoutSchema = new mongoose.Schema({
+  _id: String,
+  intentId: String,
+  ...purchase,
+  amount: { type: Number, required: true },
+  createdAt: { type: Date, default: Date.now, expires: "30d" },
+});
+
 const orderSchema = new mongoose.Schema(
   {
-    user: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-    clerkId: {
-      type: String,
-      required: true,
-    },
-    orderItems: [orderItemSchema],
-    shippingAddress: {
-      type: shippingAddressSchema,
-      required: true,
-    },
+    ...purchase,
+    checkoutId: String,
     paymentResult: {
       id: String,
       status: String,
-    },
-    totalPrice: {
-      type: Number,
-      required: true,
-      min: 0,
     },
     status: {
       type: String,
@@ -90,7 +103,16 @@ const orderSchema = new mongoose.Schema(
       type: Date,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
+// Older records may have neither field, so only index populated IDs.
+for (const field of ["paymentResult.id", "checkoutId"]) {
+  orderSchema.index(
+    { [field]: 1 },
+    { unique: true, partialFilterExpression: { [field]: { $type: "string" } } },
+  );
+}
+
+export const Checkout = mongoose.model("Checkout", checkoutSchema);
 export const Order = mongoose.model("Order", orderSchema);

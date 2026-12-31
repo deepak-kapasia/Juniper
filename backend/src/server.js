@@ -15,29 +15,20 @@ import orderRoutes from "./routes/order.route.js";
 import reviewRoutes from "./routes/review.route.js";
 import productRoutes from "./routes/product.route.js";
 import cartRoutes from "./routes/cart.route.js";
+import { handleWebhook } from "./controllers/payment.controller.js";
+import { Order, Checkout } from "./models/order.model.js";
 import paymentRoutes from "./routes/payment.route.js";
 
 const app = express();
 
 const __dirname = path.resolve();
 
-// special handling: Stripe webhook needs raw body BEFORE any body parsing middleware
-// apply raw body parser conditionally only to webhook endpoint
-app.use(
-  "/api/payment",
-  (req, res, next) => {
-    if (req.originalUrl === "/api/payment/webhook") {
-      express.raw({ type: "application/json" })(req, res, next);
-    } else {
-      express.json()(req, res, next); // parse json for non-webhook routes
-    }
-  },
-  paymentRoutes
-);
-
+// Verify the original bytes before the JSON parser. Intent creation still goes through Clerk.
+app.post("/api/payment/webhook", express.raw({ type: "application/json" }), handleWebhook);
+app.use(cors({ origin: ENV.CLIENT_URL, credentials: true }));
 app.use(express.json());
-app.use(clerkMiddleware()); // adds auth object under the req => req.auth
-app.use(cors({ origin: ENV.CLIENT_URL, credentials: true })); // credentials: true allows the browser to send the cookies to the server with the request
+app.use(clerkMiddleware());
+app.use("/api/payment", paymentRoutes);
 
 app.use("/api/inngest", serve({ client: inngest, functions }));
 
@@ -63,6 +54,8 @@ if (ENV.NODE_ENV === "production") {
 
 const startServer = async () => {
   await connectDB();
+  // Do not accept checkouts before the uniqueness guarantees are in place.
+  await Promise.all([Order.createIndexes(), Checkout.createIndexes()]);
   app.listen(ENV.PORT, () => {
     console.log("Server is up and running");
   });

@@ -4,7 +4,9 @@ import useCart from "@/hooks/useCart";
 import { useApi } from "@/lib/api";
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useStripe } from "@stripe/stripe-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { randomUUID } from "expo-crypto";
+import { isAxiosError } from "axios";
 import { Address } from "@/types";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -31,6 +33,8 @@ const CartScreen = () => {
 
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
 
+  const attempt = useRef<{ payload: string; key: string } | null>(null);
+  const busy = useRef(false);
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
 
@@ -62,11 +66,9 @@ const CartScreen = () => {
 
     // check if user has addresses
     if (!addresses || addresses.length === 0) {
-      Alert.alert(
-        "No Address",
-        "Please add a shipping address in your profile before checking out.",
-        [{ text: "OK" }]
-      );
+      Alert.alert("No Address", "Please add a shipping address in your profile before checking out.", [
+        { text: "OK" },
+      ]);
       return;
     }
 
@@ -75,21 +77,18 @@ const CartScreen = () => {
   };
 
   const handleProceedWithPayment = async (selectedAddress: Address) => {
+    if (busy.current) return;
+    busy.current = true;
     setAddressModalVisible(false);
 
-    // log chechkout initiated
-    Sentry.logger.info("Checkout initiated", {
-      itemCount: cartItemCount,
-      total: total.toFixed(2),
-      city: selectedAddress.city,
-    });
-
+    // Keep the same key across retries until the cart or address changes.
     try {
       setPaymentLoading(true);
-
-      // create payment intent with cart items and shipping address
-      const { data } = await api.post("/payment/create-intent", {
-        cartItems,
+      const payload = {
+        cartItems: cartItems.map(({ product, quantity }) => ({
+          product: { _id: product._id },
+          quantity,
+        })),
         shippingAddress: {
           fullName: selectedAddress.fullName,
           streetAddress: selectedAddress.streetAddress,
@@ -98,11 +97,18 @@ const CartScreen = () => {
           zipCode: selectedAddress.zipCode,
           phoneNumber: selectedAddress.phoneNumber,
         },
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (attempt.current?.payload !== fingerprint) {
+        attempt.current = { payload: fingerprint, key: randomUUID() };
+      }
+      const { data } = await api.post("/payment/create-intent", payload, {
+        headers: { "Idempotency-Key": attempt.current.key },
       });
 
       const { error: initError } = await initPaymentSheet({
         paymentIntentClientSecret: data.clientSecret,
-        merchantDisplayName: "Your Store Name",
+        merchantDisplayName: "Juniper",
       });
 
       if (initError) {
@@ -114,7 +120,6 @@ const CartScreen = () => {
         });
 
         Alert.alert("Error", initError.message);
-        setPaymentLoading(false);
         return;
       }
 
@@ -139,6 +144,7 @@ const CartScreen = () => {
         Alert.alert("Success", "Your payment was successful! Your order is being processed.", [
           { text: "OK", onPress: () => {} },
         ]);
+        attempt.current = null;
         clearCart();
       }
     } catch (error) {
@@ -148,8 +154,10 @@ const CartScreen = () => {
         itemCount: cartItems.length,
       });
 
-      Alert.alert("Error", "Failed to process payment");
+      const message = isAxiosError(error) ? error.response?.data?.error : undefined;
+      Alert.alert("Checkout unavailable", message || "Could not start payment. Please try again.");
     } finally {
+      busy.current = false;
       setPaymentLoading(false);
     }
   };
@@ -330,9 +338,7 @@ function EmptyUI() {
       <View className="flex-1 items-center justify-center px-6">
         <Ionicons name="cart-outline" size={80} color="#666" />
         <Text className="text-text-primary font-semibold text-xl mt-4">Your cart is empty</Text>
-        <Text className="text-text-secondary text-center mt-2">
-          Add some products to get started
-        </Text>
+        <Text className="text-text-secondary text-center mt-2">Add some products to get started</Text>
       </View>
     </View>
   );
