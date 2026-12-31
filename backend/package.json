@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "demo": "node scripts/demo.js",
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1",
     "start:catalog": "node src/catalog-server.js",
     "start": "node src/server.js",
     "seed:products": "node src/seeds/index.js"
