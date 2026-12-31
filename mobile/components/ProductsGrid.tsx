@@ -1,7 +1,6 @@
 import type { Product } from "@/types";
-import useProducts, { defaults, sortLabels } from "@/hooks/useProducts";
+import useProducts, { type CatalogLoader, defaults, sortLabels } from "@/hooks/useProducts";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { AxiosInstance } from "axios";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,12 +25,18 @@ type Actions = ProductActions & {
   openCart: () => void;
 };
 
-export default function ProductsGrid({ api, actions }: { api: AxiosInstance; actions: Actions }) {
+export default function ProductsGrid({
+  loadPage,
+  actions,
+}: {
+  loadPage: CatalogLoader;
+  actions: Actions;
+}) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [filters, setFilters] = useState(defaults);
   const [editing, setEditing] = useState(false);
-  const { query, debouncing } = useProducts(api, search, category, filters);
+  const { query, debouncing } = useProducts(loadPage, search, category, filters);
   const first = query.data?.pages[0];
   const products = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const saved = useMemo(() => new Set(actions.wishlist.map((p) => p._id)), [actions.wishlist]);

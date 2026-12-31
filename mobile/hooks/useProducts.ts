@@ -26,8 +26,26 @@ type Page = {
   nextPage: number | null;
 };
 
+type CatalogParams = Omit<Filters, "minPrice" | "maxPrice"> & {
+  q?: string;
+  category?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  page: number;
+  limit: number;
+};
+
+export type CatalogLoader = (params: CatalogParams, signal: AbortSignal) => Promise<Page>;
+
+export function apiCatalog(api: AxiosInstance): CatalogLoader {
+  return async (params, signal) => {
+    const response = await api.get<Page>("/products/catalog", { params, signal });
+    return response.data;
+  };
+}
+
 export default function useProducts(
-  api: AxiosInstance,
+  loadPage: CatalogLoader,
   search: string,
   category: string,
   filters: Filters,
@@ -55,13 +73,7 @@ export default function useProducts(
   const query = useInfiniteQuery({
     queryKey: ["products", "catalog", params],
     initialPageParam: 1,
-    queryFn: async ({ pageParam, signal }) => {
-      const response = await api.get<Page>("/products/catalog", {
-        params: { ...params, page: pageParam },
-        signal,
-      });
-      return response.data;
-    },
+    queryFn: ({ pageParam, signal }) => loadPage({ ...params, page: pageParam }, signal),
     getNextPageParam: (last) => last.nextPage,
     placeholderData: keepPreviousData,
     staleTime: 30_000,

@@ -1,5 +1,6 @@
 import ProductsGrid from "@/components/ProductsGrid";
 import SafeScreen from "@/components/SafeScreen";
+import { apiCatalog } from "@/hooks/useProducts";
 import useCart from "@/hooks/useCart";
 import useWishlist from "@/hooks/useWishlist";
 import { useApi } from "@/lib/api";
@@ -14,7 +15,7 @@ export default function ShopScreen() {
   return (
     <SafeScreen>
       <ProductsGrid
-        api={api}
+        loadPage={apiCatalog(api)}
         actions={{
           wishlist,
           cartCount: cartItemCount,

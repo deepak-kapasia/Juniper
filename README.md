@@ -2,6 +2,8 @@
 
 [![Store checks](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml/badge.svg)](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml)
 
+**[Open the live storefront](https://deepak-kapasia.github.io/E-commerce-App/)** · No sign-in required. The browser demo uses sample inventory, keeps the shopping bag and favorites in memory, and accepts no payments.
+
 Juniper is a React Native shopping app with an Expo storefront, a React admin dashboard and a Node.js API. Search the catalog, compare products by price or rating, save favorites and manage a shopping bag.
 
 <p>
@@ -22,6 +24,12 @@ npm run demo
 Open [the demo store](http://127.0.0.1:4173). Search for **bluetooth**, select **Fashion** to see the empty state, then reset and filter for products under $100. Save a product or add it to the bag. Select **Load more** to fetch the next page.
 
 The demo runs the shared catalog screen through React Native Web and the same Express catalog handler against a temporary MongoDB replica set. It uses a local `mongod` when available and otherwise downloads a binary on first use. Product photos load from Unsplash. The bag and saved items reset on refresh. The demo never connects to the configured store database and cannot create orders.
+
+## GitHub Pages
+
+The [Pages workflow](.github/workflows/pages.yml) builds the web storefront and tests it at the repository subpath before publishing. It deploys only static assets and a sample catalog. Search, filters, sorting and pagination run in the browser. The native app and local preview still use Express.
+
+To test the static version after setup, run `npm run build:pages`, then `python3 -m http.server 4175 --bind 127.0.0.1 --directory .pages`. Open [the static preview](http://127.0.0.1:4175/E-commerce-App/).
 
 ## Implementation highlights
 

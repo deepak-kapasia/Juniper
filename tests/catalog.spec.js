@@ -6,8 +6,20 @@ const headphones = "Wireless Bluetooth Headphones";
 test.beforeEach(async ({ page }) => {
   // No remote images are needed to exercise the catalog interactions.
   await page.route("https://images.unsplash.com/**", (route) => route.abort());
-  await page.goto("/");
+  const resources = [];
+  page.on("response", (res) => {
+    if (res.ok()) resources.push(new URL(res.url()).pathname);
+  });
+  await page.goto("./");
   await expect(button(page, headphones)).toBeVisible();
+  if (process.env.TEST_PAGES === "1") {
+    expect(resources).toContain("/E-commerce-App/catalog.json");
+    await expect
+      .poll(() =>
+        resources.some((path) => path.startsWith("/E-commerce-App/assets/") && path.endsWith(".ttf")),
+      )
+      .toBe(true);
+  }
 });
 
 test("search debounces, composes with categories and recovers from empty results", async ({ page }) => {
@@ -19,7 +31,7 @@ test("search debounces, composes with categories and recovers from empty results
   const search = page.getByLabel("Search products");
   await search.pressSequentially("bluetooth", { delay: 15 });
   await expect(page.getByText("2 items")).toBeVisible();
-  expect(queries).toEqual(["bluetooth"]);
+  expect(queries).toEqual(process.env.TEST_PAGES === "1" ? [] : ["bluetooth"]);
   await button(page, "Fashion").click();
   await expect(page.getByText("No matching products")).toBeVisible();
   await button(page, "Reset search and filters").click();

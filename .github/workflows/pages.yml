@@ -1,0 +1,61 @@
+name: Publish Juniper to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "backend/scripts/sample-products.js"
+      - "backend/src/seeds/products.js"
+      - "scripts/build-pages.mjs"
+      - "package*.json"
+      - "playwright.config.js"
+      - "tests/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: juniper-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - run: npm ci --no-audit && npm ci --no-audit --prefix mobile
+      - run: npm run typecheck --prefix mobile
+      - run: npm run build:pages
+      - run: npx playwright install --with-deps chromium --only-shell
+      - name: Test the exported storefront at the Pages path
+        run: TEST_PAGES=1 npx playwright test
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .pages/E-commerce-App
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

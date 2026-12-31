@@ -1,5 +1,7 @@
 import ProductsGrid from "@/components/ProductsGrid";
 import { colors, IconButton, Sheet, ui } from "@/components/catalog/ui";
+import { apiCatalog } from "@/hooks/useProducts";
+import { pagesCatalog } from "@/lib/pagesCatalog";
 import type { Product } from "@/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import axios from "axios";
@@ -9,7 +11,10 @@ import { Image, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 // This build only talks to the sample catalog. It never loads native payment or auth SDKs.
-const api = axios.create({ baseURL: "/api", timeout: 10000 });
+const pagesPath = process.env.EXPO_PUBLIC_PAGES_PATH;
+const loadPage = pagesPath
+  ? pagesCatalog(pagesPath)
+  : apiCatalog(axios.create({ baseURL: "/api", timeout: 10000 }));
 const client = new QueryClient();
 type Line = { product: Product; quantity: number };
 type Panel = "bag" | "saved" | Product | null;
@@ -50,7 +55,7 @@ function SampleStore() {
         </Text>
       </View>
       <ProductsGrid
-        api={api}
+        loadPage={loadPage}
         actions={{
           cartCount,
           add,
