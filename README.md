@@ -23,9 +23,7 @@ Open [the demo store](http://127.0.0.1:4173). Search for **bluetooth**, select *
 
 The demo runs the shared catalog screen through React Native Web and the same Express catalog handler against a temporary MongoDB replica set. It uses a local `mongod` when available and otherwise downloads a binary on first use. Product photos load from Unsplash. The bag and saved items reset on refresh. The demo never connects to the configured store database and cannot create orders.
 
-## Project origin and changes
-
-Juniper builds on Expo E-Commerce. The original project supplied the mobile app, admin dashboard, Clerk sign-in, Stripe checkout and MongoDB models. The [initial import](https://github.com/deepak-kapasia/E-commerce-App/tree/cdb36d804f7ddf5b6bf90fd76569f5fe444a7952) is available for comparison.
+## Implementation highlights
 
 | Area | Changes in Juniper |
 | --- | --- |
