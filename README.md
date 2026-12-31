@@ -2,7 +2,7 @@
 
 [![Store checks](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml/badge.svg)](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml)
 
-**[Open the live storefront](https://deepak-kapasia.github.io/E-commerce-App/)** · Browse as a guest or sign in with Clerk to sync your bag across devices. The demo uses sample inventory and Stripe test payments. No real orders are shipped.
+**[Open the live storefront](https://deepak-kapasia.github.io/E-commerce-App/)** · Browse as a guest or sign in with Clerk to sync your bag across devices. Try a Stripe test payment or place a simulated order. No money moves and no orders ship.
 
 Juniper is a React Native shopping app with an Expo storefront, a React admin dashboard and a Node.js API. Search the catalog, compare products by price or rating, save favorites and manage a shopping bag.
 
@@ -67,13 +67,18 @@ The endpoint returns `items`, `total` and `nextPage`. The first page also includ
 - Choose `newest`, `price-asc`, `price-desc` or `rating`. The API allows up to 50 products per page.
 - Offset pagination works well for this sample. Very deep pages and substring searches can still scan many records.
 
-## Stripe test checkout on the web
+## Test checkout on the web
 
-1. Sign in, add products to your bag and choose **Check out with Stripe**. The server reads the current cart revision, checks stock and calculates the USD total from catalog prices. Shipping and tax are excluded from the demo.
-2. Review your items. Choose **Visa ···· 4242** to succeed or **Simulate a decline** to test a failed payment. **Back to bag** cancels before payment. The server uses [Stripe test payment methods](https://docs.stripe.com/testing) without collecting card details.
-3. After payment, the receipt and **Orders** show the confirmed test purchase. The [checkout API](backend/src/routes/storefront-checkout.js) checks the Stripe PaymentIntent and accepts signed `payment_intent.succeeded` webhooks. Retries reuse the same intent for a given bag revision. A MongoDB transaction marks one order paid and clears the purchased bag only if its revision still matches. Test orders leave shared sample stock unchanged.
+Sign in, add products to your bag and choose **Go to checkout**. Review the items and choose a method.
 
-Keep the Stripe test API key in `STRIPE_SECRET_KEY` and the endpoint signing secret in `STRIPE_WEBHOOK_SECRET` on Render. Configure the sandbox endpoint at `/api/checkout/webhook` for `payment_intent.succeeded`. The storefront refuses live keys. A temporary sandbox must be claimed before it expires or replaced with another sandbox and matching webhook credentials.
+- **Stripe test** is selected when the sandbox is available. Choose **Visa ···· 4242** to succeed or **Simulate a decline** to try a failed payment. The server uses [Stripe test payment methods](https://docs.stripe.com/testing) without collecting card details. A decline keeps your bag intact for a retry.
+- **Simulated** works even when Stripe is unavailable. Choose **Place demo order** to save an order without processing a payment. The receipt and **Orders** show **Simulated · No payment**. A failed Stripe request never places a demo order automatically.
+
+The [checkout API](backend/src/routes/storefront-checkout.js) checks the cart revision and stock, then calculates the USD total from catalog prices. Shipping and tax are excluded. Both methods save the order and clear the matching bag in a MongoDB transaction. Test orders leave shared stock unchanged.
+
+Stripe retries reuse the same PaymentIntent for a given bag revision. The API verifies Stripe responses and signed `payment_intent.succeeded` webhooks before marking a payment as confirmed. Simulations save a separate `simulatedAt` timestamp and leave `paidAt` empty. If a bag already has a linked Stripe attempt, check **Orders** before editing the bag to start another checkout.
+
+Keep the Stripe test API key in `STRIPE_SECRET_KEY` and the endpoint signing secret in `STRIPE_WEBHOOK_SECRET` on Render. Configure the sandbox endpoint at `/api/checkout/webhook` for `payment_intent.succeeded`. The storefront refuses live keys. The server caches the sandbox availability check for one minute. If the sandbox expires, checkout defaults to **Simulated**. Clerk, the catalog API and MongoDB are still required.
 
 ## Native checkout and inventory
 

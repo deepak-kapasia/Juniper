@@ -290,7 +290,7 @@ function SampleStore({ account }: { account?: Account }) {
                 disabled={locked}
                 onPress={() => setPanel("checkout")}
               >
-                <Text style={ui.buttonText}>Check out with Stripe</Text>
+                <Text style={ui.buttonText}>Go to checkout</Text>
               </Pressable>
             ) : (
               <Pressable

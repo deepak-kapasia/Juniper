@@ -9,7 +9,8 @@ import { colors, Sheet, ui } from "./ui";
 type Order = {
   id: string;
   amount: number;
-  paidAt: string;
+  paidAt?: string;
+  simulatedAt?: string;
   items: { product: string; name: string; cents: number; quantity: number }[];
 };
 const money = (cents: number) => "$" + (cents / 100).toFixed(2);
@@ -30,16 +31,32 @@ export function CheckoutSheet({
   showReceipt: (id: string) => void;
 }) {
   const [pending, setPending] = useState(false);
+  const [stripe, setStripe] = useState<boolean>();
+  const [simulate, setSimulate] = useState(false);
   const [card, setCard] = useState<"visa" | "decline">("visa");
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    storeRequest<{ stripe: boolean }>(session, { url: "/checkout/options", signal })
+      .then((options) => {
+        if (!signal.aborted) setStripe(options.stripe === true);
+      })
+      .catch(() => {
+        if (!signal.aborted) setStripe(false);
+      });
+    return () => controller.abort();
+  }, [session]);
+  const demo = simulate || stripe === false;
+  const checking = stripe === undefined && !demo;
   const total = items.reduce(
     (sum, row) => sum + Math.round(row.product.price * 100) * row.quantity,
     0,
   );
   async function pay() {
-    if (request.current || !items.length) return;
+    if (request.current || !items.length || checking) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -47,8 +64,8 @@ export function CheckoutSheet({
     try {
       const result = await storeRequest<{ order?: Order; id?: string }>(session, {
         method: "POST",
-        url: "/checkout",
-        data: { revision, card },
+        url: demo ? "/checkout/simulate" : "/checkout",
+        data: demo ? { revision } : { revision, card },
         signal: controller.signal,
       });
       const orderId = result.order?.id ?? result.id;
@@ -57,11 +74,20 @@ export function CheckoutSheet({
     } catch (cause) {
       if (controller.signal.aborted) return;
       const status = isAxiosError(cause) ? cause.response?.status : undefined;
-      if (status === 402) setError("Test card declined. Your bag is saved. Choose Visa to retry.");
+      const code = isAxiosError(cause) ? cause.response?.data?.code : undefined;
+      if (!demo && code === "stripe_unavailable") {
+        setStripe(false);
+        setError("No payment was confirmed. Choose Place demo order to continue.");
+      } else if (code === "stripe_attempt") {
+        setError(
+          "This bag already has a Stripe attempt. Check Orders, then edit your bag to start a new checkout.",
+        );
+      } else if (status === 402)
+        setError("Test card declined. Your bag is saved. Choose Visa to retry.");
       else if (status === 409) {
         await reload();
         back();
-      } else setError("Couldn’t confirm payment. Check Orders before trying again.");
+      } else setError("Couldn’t confirm your order. Check Orders before trying again.");
       request.current = null;
       setPending(false);
     }
@@ -89,43 +115,92 @@ export function CheckoutSheet({
           <Text style={ui.title}>{money(total)}</Text>
         </View>
       </View>
-      <View style={{ gap: 8 }}>
-        <Text style={ui.accent}>Stripe test payment</Text>
-        <Text style={ui.muted}>Choose a simulated card. No real charge or delivery.</Text>
-        {(["visa", "decline"] as const).map((option) => {
-          const selected = card === option;
-          const label = option === "visa" ? "Visa ···· 4242" : "Simulate a decline";
-          return (
-            <Pressable
-              key={option}
-              accessibilityRole="radio"
-              accessibilityLabel={label}
-              accessibilityState={{ checked: selected }}
-              disabled={pending}
-              onPress={() => {
-                setCard(option);
-                setError("");
-              }}
-              style={[
-                ui.row,
-                {
-                  backgroundColor: colors.well,
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: selected ? colors.primary : colors.border,
-                  padding: 14,
-                },
-              ]}
-            >
-              <Ionicons
-                name={selected ? "radio-button-on" : "radio-button-off"}
-                color={selected ? colors.primary : colors.muted}
-                size={20}
-              />
-              <Text style={ui.label}>{label}</Text>
-            </Pressable>
-          );
-        })}
+      <View style={{ gap: 10 }}>
+        <Text style={ui.label}>Checkout method</Text>
+        <View
+          style={[ui.row, { gap: 6, backgroundColor: colors.well, padding: 5, borderRadius: 16 }]}
+        >
+          {([false, true] as const).map((isDemo) => {
+            const selected = isDemo === demo;
+            const label = isDemo ? "Simulated" : "Stripe test";
+            return (
+              <Pressable
+                key={label}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                aria-checked={selected}
+                disabled={pending || (!isDemo && !stripe)}
+                onPress={() => {
+                  setSimulate(isDemo);
+                  setError("");
+                }}
+                style={[
+                  ui.row,
+                  {
+                    flex: 1,
+                    minHeight: 44,
+                    justifyContent: "center",
+                    borderRadius: 12,
+                    gap: 6,
+                    backgroundColor: selected ? colors.panel : "transparent",
+                    opacity: !isDemo && stripe === false ? 0.5 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={isDemo ? "flask-outline" : "card-outline"}
+                  color={selected ? colors.primary : colors.muted}
+                  size={18}
+                />
+                <Text style={selected ? ui.accent : ui.muted}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={ui.muted} accessibilityLiveRegion="polite">
+          {checking
+            ? "Checking Stripe availability…"
+            : demo
+              ? (stripe === false ? "Stripe test payments are unavailable. " : "") +
+                "This saves a simulated order and clears your bag. No payment or delivery."
+              : "Choose a Stripe test card. No real charge or delivery."}
+        </Text>
+        {!demo &&
+          !checking &&
+          (["visa", "decline"] as const).map((option) => {
+            const selected = card === option;
+            const label = option === "visa" ? "Visa ···· 4242" : "Simulate a decline";
+            return (
+              <Pressable
+                key={option}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                aria-checked={selected}
+                disabled={pending}
+                onPress={() => {
+                  setCard(option);
+                  setError("");
+                }}
+                style={[
+                  ui.row,
+                  {
+                    backgroundColor: colors.well,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: selected ? colors.primary : colors.border,
+                    padding: 14,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={selected ? "radio-button-on" : "radio-button-off"}
+                  color={selected ? colors.primary : colors.muted}
+                  size={20}
+                />
+                <Text style={ui.label}>{label}</Text>
+              </Pressable>
+            );
+          })}
       </View>
       {!!error && (
         <Text accessibilityRole="alert" style={{ color: colors.danger }}>
@@ -134,12 +209,20 @@ export function CheckoutSheet({
       )}
       <Pressable
         accessibilityRole="button"
-        disabled={pending || !items.length}
+        disabled={pending || checking || !items.length}
         onPress={pay}
-        style={[ui.button, pending && { opacity: 0.55 }]}
+        style={[ui.button, (pending || checking) && { opacity: 0.55 }]}
       >
         <Text style={ui.buttonText}>
-          {pending ? "Confirming with Stripe…" : "Pay " + money(total) + " in test mode"}
+          {checking
+            ? "Checking…"
+            : demo
+              ? pending
+                ? "Saving demo order…"
+                : "Place demo order · " + money(total)
+              : pending
+                ? "Confirming with Stripe…"
+                : "Pay " + money(total) + " in test mode"}
         </Text>
       </Pressable>
       <Pressable
@@ -187,7 +270,7 @@ export function OrderSheet({
         signal,
       });
       if (signal.aborted) return;
-      if (!result.order?.paidAt) {
+      if (!result.order?.paidAt && !result.order?.simulatedAt) {
         setMessage("Payment hasn’t been confirmed. Check again before paying a second time.");
         return;
       }
@@ -202,7 +285,15 @@ export function OrderSheet({
   }, [session, orderId, attempt, reload]);
   return (
     <Sheet
-      title={orderId ? (orders ? "Test payment confirmed" : "Payment status") : "Test orders"}
+      title={
+        !orderId
+          ? "Test orders"
+          : !orders
+            ? "Order status"
+            : orders[0].simulatedAt
+              ? "Demo order saved"
+              : "Test payment confirmed"
+      }
       close={close}
     >
       {message ? (
@@ -213,7 +304,7 @@ export function OrderSheet({
           </Pressable>
         </>
       ) : !orders ? (
-        <Text style={ui.muted}>{orderId ? "Verifying payment…" : "Loading orders…"}</Text>
+        <Text style={ui.muted}>{orderId ? "Checking your order…" : "Loading orders…"}</Text>
       ) : !orders.length ? (
         <Text style={ui.muted}>No test orders yet.</Text>
       ) : (
@@ -224,7 +315,19 @@ export function OrderSheet({
           >
             <View style={ui.spread}>
               <Text style={ui.accent}>#{order.id.slice(-8).toUpperCase()}</Text>
-              <Text style={ui.muted}>{new Date(order.paidAt).toLocaleDateString()}</Text>
+              <Text style={ui.muted}>
+                {new Date(order.simulatedAt ?? order.paidAt ?? "").toLocaleDateString()}
+              </Text>
+            </View>
+            <View style={[ui.row, { gap: 6 }]}>
+              <Ionicons
+                name={order.simulatedAt ? "flask-outline" : "card-outline"}
+                size={17}
+                color={colors.muted}
+              />
+              <Text style={ui.muted}>
+                {order.simulatedAt ? "Simulated · No payment" : "Stripe test payment"}
+              </Text>
             </View>
             {order.items.map((line) => (
               <View key={line.product} style={[ui.spread, { gap: 10 }]}>
@@ -237,7 +340,7 @@ export function OrderSheet({
             <View
               style={[ui.spread, { borderTopWidth: 1, borderColor: colors.border, paddingTop: 12 }]}
             >
-              <Text style={ui.label}>Test total</Text>
+              <Text style={ui.label}>{order.simulatedAt ? "Demo total" : "Test total"}</Text>
               <Text style={ui.title}>{money(order.amount)}</Text>
             </View>
           </View>
