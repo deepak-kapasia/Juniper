@@ -1,7 +1,7 @@
 {
-  "name": "expo-ecommerce",
+  "name": "juniper-store",
   "version": "1.0.0",
-  "description": "Juniper — React Native store, React admin and Express API. Based on burakorkmez/expo-ecommerce.",
+  "description": "Juniper shopping app with a React Native storefront, React dashboard and Express API.",
   "engines": {
     "node": ">=20.0.0"
   },

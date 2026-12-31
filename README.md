@@ -25,7 +25,7 @@ The demo runs the shared catalog screen through React Native Web and the same Ex
 
 ## Project origin and changes
 
-This project builds on [burakorkmez’s Expo e-commerce project](https://github.com/burakorkmez/expo-ecommerce). The starting project supplied the mobile app, admin dashboard, Clerk sign-in, Stripe checkout and MongoDB models. The [initial import](https://github.com/deepak-kapasia/E-commerce-App/tree/cdb36d804f7ddf5b6bf90fd76569f5fe444a7952) is available for comparison.
+Juniper builds on [Expo E-Commerce](https://github.com/burakorkmez/expo-ecommerce). The original project supplied the mobile app, admin dashboard, Clerk sign-in, Stripe checkout and MongoDB models. The [initial import](https://github.com/deepak-kapasia/E-commerce-App/tree/cdb36d804f7ddf5b6bf90fd76569f5fe444a7952) is available for comparison.
 
 | Area | Changes in Juniper |
 | --- | --- |
