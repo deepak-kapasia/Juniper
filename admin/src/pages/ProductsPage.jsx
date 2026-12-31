@@ -236,6 +236,7 @@ function ProductsPage() {
                   <option value="">Select category</option>
                   <option value="Electronics">Electronics</option>
                   <option value="Accessories">Accessories</option>
+                  <option value="Books">Books</option>
                   <option value="Fashion">Fashion</option>
                   <option value="Sports">Sports</option>
                 </select>

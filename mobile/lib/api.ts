@@ -1,43 +1,20 @@
 import { useAuth } from "@clerk/clerk-expo";
 import axios from "axios";
-import { useEffect } from "react";
+import { useMemo } from "react";
+import { Platform } from "react-native";
 
-// localhost will work in simulator
-const API_URL = "http://localhost:3000/api";
-
-// prod url will work in your physical device
-// const API_URL = "https://expo-ecommerce-th4ln.sevalla.app/api"
-
-const api = axios.create({
-  baseURL: API_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
+const localHost = Platform.OS === "android" ? "10.0.2.2" : "localhost";
+const baseURL = process.env.EXPO_PUBLIC_API_URL || `http://${localHost}:3000/api`;
 
 export const useApi = () => {
   const { getToken } = useAuth();
-
-  useEffect(() => {
-    const interceptor = api.interceptors.request.use(async (config) => {
+  return useMemo(() => {
+    const api = axios.create({ baseURL, timeout: 15000 });
+    api.interceptors.request.use(async (config) => {
       const token = await getToken();
-
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-
+      if (token) config.headers.Authorization = `Bearer ${token}`;
       return config;
     });
-
-    // cleanup: remove interceptor when component unmounts
-
-    return () => {
-      api.interceptors.request.eject(interceptor);
-    };
+    return api;
   }, [getToken]);
-
-  return api;
 };
-
-// on every single req, we would like have an auth token so that our backend knows that we're authenticated
-// we're including the auth token under the auth headers
