@@ -1,111 +1,86 @@
-<h1 align="center">✨ Full-Stack E-Commerce App (Mobile + Admin + API) ✨</h1>
+# Juniper
 
-![Demo App](/admin/public/ec.png)
+[![Store checks](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml/badge.svg)](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml)
 
-✨ **Highlights:**
+Juniper is a React Native shopping app with an Expo storefront, a React admin dashboard and a Node.js API. Search the catalog, compare products by price or rating, save favorites and manage a shopping bag.
 
-- 📱 Fully Functional E-Commerce Mobile App (React Native + Expo)
-- 🔐 Secure Authentication with Clerk (Google & Apple sign-in)
-- 🛒 Cart, Favorites, Checkout & Orders Flow
-- 💳 Stripe-Powered Payments
-- 🗺️ Addresses System
-- 🏪 Admin Dashboard — Products, Orders, Customers & Stats
-- ⚙️ Complete REST API (Node.js + Express) with Auth & Roles
-- 🛂 Admin-Only Protected Routes
-- 📦 Background Jobs with Inngest
-- 🧭 Dashboard with Live Analytics
-- 🛠️ Product Management (CRUD, image handling, pricing, etc.)
-- 📦 Order Management
-- 👥 Customer Management Page
-- 🛡️ Sentry Integration for monitoring & error tracking
-- 🚀 Deployment on Sevalla (API + Admin Dashboard)
-- 🖼️ Product Image Slider
-- ⚡ Data Fetching & Caching with TanStack Query
-- 🧰 End-to-End Git & GitHub Workflow (branches, commits, PRs, code reviews)
-- 🤖 CodeRabbit PR Analysis (security, quality, optimization)
+<p>
+  <img src="docs/catalog.jpg" width="31%" alt="Product grid with category filters and a saved watch" />
+  <img src="docs/filters.jpg" width="31%" alt="Sorting by rating with a $150 limit and in-stock filter" />
+  <img src="docs/bag.jpg" width="31%" alt="Bag with editable quantities and subtotal" />
+</p>
 
----
+## Try the store locally
 
-## 🧪 `.env` Setup
+Use Node.js 22 and npm. Run these commands from the repository root.
 
-### 🟦 Backend (`/backend`)
-
-```bash
-NODE_ENV=development
-PORT=3000
-
-DB_URL=<YOUR_DB_URL>
-
-CLERK_PUBLISHABLE_KEY=<YOUR_CLERK_PUBLISHABLE_KEY>
-CLERK_SECRET_KEY=<YOUR_CLERK_SECRET_KEY>
-
-INNGEST_SIGNING_KEY=<YOUR_INNGEST_SIGNING_KEY>
-
-CLOUDINARY_API_KEY=<YOUR_CLOUDINARY_API_KEY>
-CLOUDINARY_API_SECRET=<YOUR_CLOUDINARY_API_SECRET>
-CLOUDINARY_CLOUD_NAME=<YOUR_CLOUDINARY_CLOUD_NAME>
-
-ADMIN_EMAIL=<YOUR_ADMIN_EMAIL>
-
-CLIENT_URL=http://localhost:5173
-
-STRIPE_PUBLISHABLE_KEY=<YOUR_STRIPE_PUBLISHABLE_KEY>
-STRIPE_SECRET_KEY=<YOUR_STRIPE_SECRET_KEY>
-
-STRIPE_WEBHOOK_SECRET=<YOUR_STRIPE_WEBHOOK_SECRET>
+```sh
+npm run setup
+npm run demo
 ```
 
----
+Open [the demo store](http://127.0.0.1:4173). Search for **bluetooth**, select **Fashion** to see the empty state, then reset and filter for products under $100. Save a product or add it to the bag. Select **Load more** to fetch the next page.
 
-### 🟩 Admin Dashboard (/admin)
+The demo runs the shared catalog screen through React Native Web and the same Express catalog handler against a temporary MongoDB replica set. It uses a local `mongod` when available and otherwise downloads a binary on first use. Product photos load from Unsplash. The bag and saved items reset on refresh. The demo never connects to the configured store database and cannot create orders.
 
-```bash
-VITE_CLERK_PUBLISHABLE_KEY=<YOUR_CLERK_PUBLISHABLE_KEY>
-VITE_API_URL=http://localhost:3000/api
+## Project origin and changes
 
-VITE_SENTRY_DSN=<YOUR_SENTRY_DSN>
+This project builds on [burakorkmez’s Expo e-commerce project](https://github.com/burakorkmez/expo-ecommerce). The starting project supplied the mobile app, admin dashboard, Clerk sign-in, Stripe checkout and MongoDB models. The [initial import](https://github.com/deepak-kapasia/E-commerce-App/tree/cdb36d804f7ddf5b6bf90fd76569f5fe444a7952) is available for comparison.
+
+| Area | Changes in Juniper |
+| --- | --- |
+| [React Native catalog](mobile/components/ProductsGrid.tsx) | A virtualized grid, memoized product cards, dynamic categories, a price and stock filter sheet, and empty and retry states. |
+| [Query hook](mobile/hooks/useProducts.ts) | A 300 ms search debounce, cancellation of obsolete requests and TanStack Query caching per filter combination. |
+| [Express and MongoDB](backend/src/controllers/catalog.controller.js) | Server-side filtering, bounded pages, compound indexes and a stable ID tie-breaker when products have identical prices or ratings. |
+| [Checkout](backend/src/services/checkout.js) | Cart validation, a server-priced checkout snapshot, idempotency keys, unique payment IDs and transactional inventory updates. |
+| [Verification](.github/workflows/checks.yml) | An isolated demo, MongoDB integration tests, browser tests at two screen sizes, native bundle checks and a Docker build. |
+
+## Catalog API
+
+`GET /api/products/catalog?q=bag&minPrice=20&maxPrice=100&inStock=true&sort=price-asc&page=1&limit=8`
+
+The endpoint returns `items`, `total` and `nextPage`. The first page also includes `categories`. The production route requires a signed-in user. The demo exposes only the sample catalog.
+
+- Combine a literal, case-insensitive name search with any category and inclusive USD price bounds.
+- Choose `newest`, `price-asc`, `price-desc` or `rating`. The API allows up to 50 products per page.
+- Offset pagination works well for this sample. Very deep pages and substring searches can still scan many records.
+
+## Checkout and inventory
+
+The mobile cart sends an `Idempotency-Key` to `POST /api/payment/create-intent`. A retry with the same cart and address reuses its payment attempt. The server reads product prices from MongoDB and stores the order details locally. [Stripe metadata](https://docs.stripe.com/metadata) carries a checkout reference.
+
+The webhook verifies the original request bytes. On payment success, it checks the intent ID, amount and currency and writes the order and stock changes in one transaction. Unique indexes protect against concurrent deliveries. The app also accepts signed notifications for intents created before this change. Direct client order creation has been retired.
+
+**Operational limit** — Stock is checked at checkout and deducted at fulfillment. Stock is not reserved during payment. If another buyer takes the last unit, the transaction rolls back and the webhook returns an error for retry. A paid order that cannot be fulfilled needs manual inventory or refund review. The preview uses no payments and the automated tests use a simulated Stripe client.
+
+## Run the full application
+
+Copy the example files to `backend/.env`, `admin/.env` and `mobile/.env`, then supply your own test credentials. Keep secret keys in the backend.
+
+1. Set `DB_URL` to a MongoDB replica set or an Atlas cluster. Check existing orders for duplicate payment IDs before applying the unique indexes. Use a disposable database if running `npm run seed:products --prefix backend`, which replaces its catalog.
+2. Configure Clerk for the admin and native clients. Connect Clerk user events to Inngest for user synchronization at `/api/inngest`. Set `ADMIN_EMAIL` and supply Cloudinary credentials for product uploads.
+3. Configure Stripe test keys and forward `payment_intent.succeeded` to `/api/payment/webhook`. Use the corresponding signing secret. Diagnostics are optional and require a Sentry DSN.
+4. Run the following commands in separate terminals. Set `EXPO_PUBLIC_API_URL` to an API address the device can reach, including the `/api` suffix.
+
+```sh
+npm run dev --prefix backend
+npm run dev --prefix admin
+npm start --prefix mobile
 ```
 
----
+For a containerized API and admin build, pass the public Clerk key at build time. Supply backend secrets and an externally reachable database at runtime.
 
-### 🟧 Mobile App (/mobile)
-
-```bash
-EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY= <YOUR_CLERK_PUBLISHABLE_KEY>
-
-SENTRY_AUTH_TOKEN=<YOUR_SENTRY_DSN>
-
-EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=<YOUR_STRIPE_PUBLISHABLE_KEY>
+```sh
+docker build --build-arg VITE_CLERK_PUBLISHABLE_KEY="$VITE_CLERK_PUBLISHABLE_KEY" -t juniper .
+docker run --rm -p 3000:3000 --env-file backend/.env -e NODE_ENV=production juniper
 ```
 
-## 🔧 Run the Backend
+## Tests
 
-```bash
-
-cd backend
-npm install
-npm run dev
+```sh
+npm run check
+npx playwright install chromium
+npm run test:preview
 ```
 
----
-
-## 🔧 Run the Admin
-
-```
-bash
-cd admin
-npm install
-npm run dev
-```
-
----
-
-## 🔧 Run the Mobile
-
-```
-bash
-cd mobile
-npm install
-npx expo start
-*And then scan the QR Code from your phone*
-```
+[Backend tests](backend/test/store.test.js) exercise input validation, paging, quantity changes, duplicate webhooks and rollback. [Playwright tests](tests/catalog.spec.js) run the browser preview at phone and desktop widths. The [GitHub Actions workflow](.github/workflows/checks.yml) supports pushes, pull requests and manual runs.

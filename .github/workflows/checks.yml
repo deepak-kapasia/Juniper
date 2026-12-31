@@ -1,0 +1,36 @@
+name: Store checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+            mobile/package-lock.json
+            admin/package-lock.json
+      - run: npm run setup
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:preview
+      - name: Bundle the native app
+        working-directory: mobile
+        run: npx expo export --platform android --platform ios --output-dir /tmp/juniper-native
+      - name: Build the API and admin image
+        run: docker build -t juniper:check --build-arg VITE_CLERK_PUBLISHABLE_KEY=build-check-only .

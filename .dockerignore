@@ -1,0 +1,11 @@
+**
+!admin/
+!admin/**
+!backend/
+!backend/package*.json
+!backend/src/
+!backend/src/**
+**/node_modules/
+**/.env*
+**/dist/
+**/.DS_Store

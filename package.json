@@ -1,25 +1,31 @@
 {
   "name": "expo-ecommerce",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Juniper — React Native store, React admin and Express API. Based on burakorkmez/expo-ecommerce.",
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
+    "setup": "npm ci --no-audit && npm ci --no-audit --prefix backend && npm ci --no-audit --prefix mobile && npm ci --no-audit --prefix admin",
+    "demo": "npm run build:preview --prefix mobile && npm run demo --prefix backend",
+    "test:preview": "npm run build:preview --prefix mobile && playwright test",
+    "check": "npm test --prefix backend && npm run typecheck --prefix mobile && npm run lint --prefix mobile && npm run build --prefix admin",
     "build": "npm install --prefix backend && npm install --prefix admin && npm run build --prefix admin",
     "start": "npm run start --prefix backend"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/burakorkmez/expo-ecommerce.git"
+    "url": "git+https://github.com/deepak-kapasia/E-commerce-App.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/burakorkmez/expo-ecommerce/issues"
+    "url": "https://github.com/deepak-kapasia/E-commerce-App/issues"
   },
-  "homepage": "https://github.com/burakorkmez/expo-ecommerce#readme"
+  "homepage": "https://github.com/deepak-kapasia/E-commerce-App#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
 }
