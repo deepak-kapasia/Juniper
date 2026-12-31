@@ -12,8 +12,12 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 // This build only talks to the sample catalog. It never loads native payment or auth SDKs.
 const pagesPath = process.env.EXPO_PUBLIC_PAGES_PATH;
+const catalogURL = process.env.EXPO_PUBLIC_CATALOG_URL;
 const loadPage = pagesPath
-  ? pagesCatalog(pagesPath)
+  ? pagesCatalog(
+      pagesPath,
+      catalogURL ? apiCatalog(axios.create({ baseURL: catalogURL, timeout: 1800 })) : undefined,
+    )
   : apiCatalog(axios.create({ baseURL: "/api", timeout: 10000 }));
 const client = new QueryClient();
 type Line = { product: Product; quantity: number };

@@ -2,17 +2,22 @@ const { test, expect } = require("@playwright/test");
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const headphones = "Wireless Bluetooth Headphones";
+const pages = process.env.TEST_PAGES === "1";
+const remote = pages && process.env.EXPO_PUBLIC_CATALOG_URL;
+const catalogRoute = remote && remote + "/products/catalog**";
 
 test.beforeEach(async ({ page }) => {
   // No remote images are needed to exercise the catalog interactions.
   await page.route("https://images.unsplash.com/**", (route) => route.abort());
+  // Verify the bundled fallback without depending on Render in CI.
+  if (remote) await page.route(catalogRoute, (route) => route.abort());
   const resources = [];
   page.on("response", (res) => {
     if (res.ok()) resources.push(new URL(res.url()).pathname);
   });
   await page.goto("./");
   await expect(button(page, headphones)).toBeVisible();
-  if (process.env.TEST_PAGES === "1") {
+  if (pages) {
     expect(resources).toContain("/E-commerce-App/catalog.json");
     await expect
       .poll(() =>
@@ -31,7 +36,7 @@ test("search debounces, composes with categories and recovers from empty results
   const search = page.getByLabel("Search products");
   await search.pressSequentially("bluetooth", { delay: 15 });
   await expect(page.getByText("2 items")).toBeVisible();
-  expect(queries).toEqual(process.env.TEST_PAGES === "1" ? [] : ["bluetooth"]);
+  expect(queries).toEqual(pages && !remote ? [] : ["bluetooth"]);
   await button(page, "Fashion").click();
   await expect(page.getByText("No matching products")).toBeVisible();
   await button(page, "Reset search and filters").click();
@@ -73,3 +78,23 @@ test("loads more, opens details, saves a product and updates the sample bag", as
   await button(page, "Remove one " + headphones).click();
   await expect(page.getByText("Your bag is empty.")).toBeVisible();
 });
+
+if (remote) {
+  test("Pages uses the API when it recovers after a cold start", async ({ page }) => {
+    const [product] = require("../.pages/E-commerce-App/catalog.json");
+    await page.route(catalogRoute, (route) =>
+      route.fulfill({
+        headers: { "Access-Control-Allow-Origin": "*" },
+        json: {
+          items: [{ ...product, name: "Live headphones" }],
+          categories: [product.category],
+          total: 1,
+          nextPage: null,
+        },
+      }),
+    );
+    await page.getByLabel("Search products").fill("Live headphones");
+    await expect(button(page, "Live headphones")).toBeVisible();
+    await expect(button(page, headphones)).toHaveCount(0);
+  });
+}

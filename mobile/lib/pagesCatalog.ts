@@ -1,7 +1,7 @@
 import type { Product } from "@/types";
 import type { CatalogLoader } from "@/hooks/useProducts";
 
-export function pagesCatalog(path: string): CatalogLoader {
+export function pagesCatalog(path: string, live?: CatalogLoader): CatalogLoader {
   let inventory: Promise<Product[]> | undefined;
 
   async function loadProducts(): Promise<Product[]> {
@@ -10,7 +10,18 @@ export function pagesCatalog(path: string): CatalogLoader {
     return response.json();
   }
 
-  return async ({ q, category, minPrice, maxPrice, inStock, sort, page, limit }) => {
+  return async (params, signal) => {
+    if (live) {
+      try {
+        const result = await live(params, signal);
+        if (Array.isArray(result?.items)) return result;
+      } catch (error) {
+        // Cancel obsolete requests. A slow or unavailable server can use the bundled inventory.
+        if (signal.aborted) throw error;
+      }
+    }
+
+    const { q, category, minPrice, maxPrice, inStock, sort, page, limit } = params;
     // A canceled search must not cancel the file shared by subsequent searches.
     inventory ??= loadProducts().catch((error) => {
       inventory = undefined;

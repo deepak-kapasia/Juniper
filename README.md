@@ -25,9 +25,17 @@ Open [the demo store](http://127.0.0.1:4173). Search for **bluetooth**, select *
 
 The demo runs the shared catalog screen through React Native Web and the same Express catalog handler against a temporary MongoDB replica set. It uses a local `mongod` when available and otherwise downloads a binary on first use. Product photos load from Unsplash. The bag and saved items reset on refresh. The demo never connects to the configured store database and cannot create orders.
 
-## GitHub Pages
+## Live demo
 
-The [Pages workflow](.github/workflows/pages.yml) builds the web storefront and tests it at the repository subpath before publishing. It deploys only static assets and a sample catalog. Search, filters, sorting and pagination run in the browser. The native app and local preview still use Express.
+The [GitHub Pages storefront](https://deepak-kapasia.github.io/E-commerce-App/) queries the [Express API on Render](https://juniper-shop-api.onrender.com/api/products/catalog?limit=8) for search, filters, sorting and pagination. The [health check](https://juniper-shop-api.onrender.com/api/health) pings MongoDB Atlas. If a request fails or takes more than 1.8 seconds, the browser uses a bundled copy of the sample catalog. The next query tries the API again.
+
+The [Pages workflow](.github/workflows/pages.yml) sets `EXPO_PUBLIC_CATALOG_URL` to the public API base URL and tests the export at the repository subpath. Only the backend receives database credentials.
+
+### Deploy the read-only catalog
+
+Use a Node.js 22 web service with `backend` as its root, `npm ci --omit=dev --no-audit` as its build command and `npm run start:catalog` as its start command. Set `NODE_ENV=production` and set `CLIENT_URL` to the storefront origin without a path.
+
+Create a dedicated Atlas database user with `readWrite` on `juniper_demo` only. Allow the service's outbound IP ranges in Atlas and store the connection string in Render's private `DB_URL` variable. The server selects `juniper_demo` and inserts missing sample products on startup. It preserves existing products. Without `DB_URL`, the API returns HTTP 503. This entry point exposes no customer, payment, order or admin routes.
 
 To test the static version after setup, run `npm run build:pages`, then `python3 -m http.server 4175 --bind 127.0.0.1 --directory .pages`. Open [the static preview](http://127.0.0.1:4175/E-commerce-App/).
 
