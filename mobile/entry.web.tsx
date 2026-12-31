@@ -1,3 +1,4 @@
+import { CheckoutButton, OrderSheet } from "@/components/catalog/Checkout";
 import ProductsGrid from "@/components/ProductsGrid";
 import { colors, IconButton, Sheet, ui } from "@/components/catalog/ui";
 import { apiCatalog } from "@/hooks/useProducts";
@@ -24,12 +25,16 @@ const loadPage = pagesPath
 const client = new QueryClient();
 type Account = ReturnType<typeof useStorefrontAuth>;
 
-type Panel = "bag" | "saved" | Product | null;
+type Panel = "bag" | "saved" | "orders" | "receipt" | Product | null;
 
 function SampleStore({ account }: { account?: Account }) {
-  const [panel, setPanel] = useState<Panel>(null);
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get("order") ?? "";
+  const returned = !!account?.session && /^[a-f0-9]{24}$/.test(id);
+  const cancelled = !!account?.session && params.get("checkout") === "cancelled";
+  const [panel, setPanel] = useState<Panel>(returned ? "receipt" : cancelled ? "bag" : null);
   const [wishlist, setWishlist] = useState<Product[]>([]);
-  const { cart, change, busy, error, reload } = useStorefrontCart(account?.session);
+  const { cart, revision, change, busy, error, reload } = useStorefrontCart(account?.session);
   const locked = busy || !!(error && account?.session);
   const cartCount = cart.reduce((sum, row) => sum + row.quantity, 0);
   const current = (product: Product) =>
@@ -45,7 +50,15 @@ function SampleStore({ account }: { account?: Account }) {
     void change(product, 1);
     setPanel("bag");
   };
-  const close = () => setPanel(null);
+  const close = () => {
+    if (returned || cancelled) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("order");
+      url.searchParams.delete("checkout");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    setPanel(null);
+  };
   const rows = panel === "bag" ? cart : wishlist.map((product) => ({ product, quantity: 1 }));
 
   return (
@@ -58,14 +71,18 @@ function SampleStore({ account }: { account?: Account }) {
           ]}
         >
           <Text style={{ color: colors.primary, fontWeight: "500", fontSize: 12 }}>
-            Demo store · No real orders
+            Demo · Test payments only
           </Text>
           {account && (
             <View style={ui.row}>
               {account.session && (
-                <Text style={[ui.muted, { maxWidth: 76, fontSize: 12 }]} numberOfLines={1}>
-                  {account.session.user.firstName || "Signed in"}
-                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  style={{ paddingVertical: 10 }}
+                  onPress={() => setPanel("orders")}
+                >
+                  <Text style={ui.accent}>Orders</Text>
+                </Pressable>
               )}
               <Pressable
                 accessibilityRole="button"
@@ -117,6 +134,14 @@ function SampleStore({ account }: { account?: Account }) {
           openWishlist: () => setPanel("saved"),
         }}
       />
+      {account?.session && (panel === "receipt" || panel === "orders") && (
+        <OrderSheet
+          session={account.session}
+          orderId={panel === "receipt" ? id : undefined}
+          close={close}
+          reload={reload}
+        />
+      )}
       {panel && typeof panel === "object" && (
         <Sheet title={panel.category} close={close}>
           <Image
@@ -147,6 +172,7 @@ function SampleStore({ account }: { account?: Account }) {
       )}
       {(panel === "bag" || panel === "saved") && (
         <Sheet title={panel === "bag" ? "Shopping bag" : "Saved items"} close={close}>
+          {cancelled && <Text style={ui.accent}>Checkout canceled. Your bag is saved.</Text>}
           {panel === "bag" && (
             <View style={{ gap: 8 }}>
               <Text
@@ -162,7 +188,7 @@ function SampleStore({ account }: { account?: Account }) {
                   <Text style={ui.accent}>Reload bag</Text>
                 </Pressable>
               )}
-              {account?.loaded && !account.session && (
+              {account?.loaded && !account.session && !cartCount && (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
@@ -239,8 +265,34 @@ function SampleStore({ account }: { account?: Account }) {
               </Text>
             </View>
           )}
-          <Pressable accessibilityRole="button" style={ui.button} onPress={close}>
-            <Text style={ui.buttonText}>Continue shopping</Text>
+          {panel === "bag" &&
+            cartCount > 0 &&
+            account?.loaded &&
+            (account.session ? (
+              <CheckoutButton
+                session={account.session}
+                revision={revision}
+                disabled={locked}
+                reload={reload}
+              />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                style={ui.button}
+                onPress={() => {
+                  close();
+                  account.signIn();
+                }}
+              >
+                <Text style={ui.buttonText}>Sign in to check out</Text>
+              </Pressable>
+            ))}
+          <Pressable
+            accessibilityRole="button"
+            style={[ui.button, { backgroundColor: colors.well }]}
+            onPress={close}
+          >
+            <Text style={ui.label}>Continue shopping</Text>
           </Pressable>
         </Sheet>
       )}

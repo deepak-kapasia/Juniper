@@ -2,7 +2,7 @@
 
 [![Store checks](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml/badge.svg)](https://github.com/deepak-kapasia/E-commerce-App/actions/workflows/checks.yml)
 
-**[Open the live storefront](https://deepak-kapasia.github.io/E-commerce-App/)** · Browse as a guest or sign in with Clerk to sync your bag across devices. The demo uses sample inventory and accepts no payments.
+**[Open the live storefront](https://deepak-kapasia.github.io/E-commerce-App/)** · Browse as a guest or sign in with Clerk to sync your bag across devices. The demo uses sample inventory and Stripe test payments. No real orders are shipped.
 
 Juniper is a React Native shopping app with an Expo storefront, a React admin dashboard and a Node.js API. Search the catalog, compare products by price or rating, save favorites and manage a shopping bag.
 
@@ -41,7 +41,7 @@ The [cart API](backend/src/routes/storefront-cart.js) accepts Clerk session toke
 
 Use a Node.js 22 web service with `backend` as its root, `npm ci --omit=dev --no-audit` as its build command and `npm run start:catalog` as its start command. Set `NODE_ENV=production` and set `CLIENT_URL` to the storefront origin without a path.
 
-Create a dedicated Atlas database user with `readWrite` on `juniper_demo` only. Allow the service's outbound IP ranges in Atlas and store the connection string in Render's private `DB_URL` variable. The server selects `juniper_demo` and inserts missing sample products on startup. It preserves existing products. Without `DB_URL`, the API returns HTTP 503. This entry point exposes no profile, payment, order or admin routes.
+Create a dedicated Atlas database user with `readWrite` on `juniper_demo` only. Allow the service's outbound IP ranges in Atlas and store the connection string in Render's private `DB_URL` variable. The server selects `juniper_demo` and inserts missing sample products on startup. It preserves existing products. Without `DB_URL`, the API returns HTTP 503. The demo keeps admin and customer profile routes private.
 
 For account bags, set `CLERK_ISSUER` in Render to your Clerk Frontend API origin and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` in the Pages build to the matching publishable key. The web demo uses a Clerk development instance. The API retrieves its public signing keys from the issuer. Keep Clerk secret keys out of the Pages build. Without these settings, the storefront can run in guest mode.
 
@@ -67,13 +67,21 @@ The endpoint returns `items`, `total` and `nextPage`. The first page also includ
 - Choose `newest`, `price-asc`, `price-desc` or `rating`. The API allows up to 50 products per page.
 - Offset pagination works well for this sample. Very deep pages and substring searches can still scan many records.
 
-## Checkout and inventory
+## Stripe test checkout on the web
+
+1. Sign in, add products to your bag and choose **Check out with Stripe**. The server reads the current cart revision, checks stock and calculates the USD total from catalog prices. Shipping and tax are excluded from the demo.
+2. Use [Stripe’s test Visa](https://docs.stripe.com/testing) `4242 4242 4242 4242`, a future expiry and a three-digit test CVC. Use only fictional billing details. Cancel to return with your bag intact.
+3. After payment, the receipt and **Orders** show the confirmed test purchase. The [checkout API](backend/src/routes/storefront-checkout.js) verifies the Stripe session on return and accepts signed `checkout.session.completed` webhooks. A MongoDB transaction marks one order paid and clears the purchased bag only if its revision still matches. Test orders leave shared sample stock unchanged.
+
+Set `STOREFRONT_URL` to the full Pages URL including the trailing slash. Keep the Stripe test API key in `STRIPE_SECRET_KEY` and the endpoint signing secret in `STRIPE_WEBHOOK_SECRET` on Render. Configure the sandbox endpoint at `/api/checkout/webhook` for `checkout.session.completed`. The storefront refuses live keys. A temporary sandbox must be claimed before it expires or replaced with another sandbox and matching webhook credentials.
+
+## Native checkout and inventory
 
 The mobile cart sends an `Idempotency-Key` to `POST /api/payment/create-intent`. A retry with the same cart and address reuses its payment attempt. The server reads product prices from MongoDB and stores the order details locally. [Stripe metadata](https://docs.stripe.com/metadata) carries a checkout reference.
 
 The webhook verifies the original request bytes. On payment success, it checks the intent ID, amount and currency and writes the order and stock changes in one transaction. Unique indexes protect against concurrent deliveries. The app also accepts signed notifications for intents created before this change. Direct client order creation has been retired.
 
-**Operational limit** — Stock is checked at checkout and deducted at fulfillment. Stock is not reserved during payment. If another buyer takes the last unit, the transaction rolls back and the webhook returns an error for retry. A paid order that cannot be fulfilled needs manual inventory or refund review. The preview uses no payments and the automated tests use a simulated Stripe client.
+**Operational limit** — Stock is checked at checkout and deducted at fulfillment. Stock is not reserved during payment. If another buyer takes the last unit, the transaction rolls back and the webhook returns an error for retry. A paid order that cannot be fulfilled needs manual inventory or refund review. The local preview uses no payments. Automated tests simulate Stripe and exercise webhook signatures locally.
 
 ## Run the full application
 

@@ -1,12 +1,11 @@
+import { type Session, storeRequest } from "@/lib/storeRequest";
 import type { Product } from "@/types";
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Line = { product: Product; quantity: number };
 type Cart = { revision: number; items: Line[] };
-type Session = { getToken: () => Promise<string | null> };
 const guestKey = "juniper.guest-bag.v1";
-const api = axios.create({ baseURL: process.env.EXPO_PUBLIC_CATALOG_URL, timeout: 70000 });
 
 function readGuest(): Line[] {
   try {
@@ -40,19 +39,15 @@ function saveGuest(items: Line[]) {
 }
 
 async function remoteCart(session: Session, signal: AbortSignal, cart?: Cart) {
-  const token = await session.getToken();
-  if (!token) throw new Error("Session expired");
-  const { data } = await api.request<Cart>({
+  return storeRequest<Cart>(session, {
     url: "/cart",
     signal,
-    headers: { Authorization: `Bearer ${token}` },
     method: cart ? "PUT" : "GET",
     data: cart && {
       revision: cart.revision,
       items: cart.items.map(({ product, quantity }) => ({ productId: product._id, quantity })),
     },
   });
-  return data;
 }
 
 // Keeping the higher quantity makes importing the same guest bag twice harmless.
@@ -147,5 +142,5 @@ export function useStorefrontCart(session?: Session) {
     }
   }
 
-  return { cart: cart.items, change, reload, busy, error };
+  return { cart: cart.items, revision: cart.revision, change, reload, busy, error };
 }
